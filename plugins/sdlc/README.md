@@ -8,6 +8,15 @@ Install the plugin once; each project keeps only its config, templates and a sho
 
 **Work in progress: update often.** Fixes and new features land frequently. About once every few days, update the plugin and reload it: run `/reload-plugins` in your Claude Code session (or restart it) so the new skills, agents and hooks are picked up, then `/sdlc:doctor` to see whether the changelog asks you to redo a config section. See `CHANGELOG.md` for what changed.
 
+## Install
+
+```
+claude plugin marketplace add songofthewings/anniekohut-tools --scope user
+claude plugin install sdlc@anniekohut-tools --scope user
+```
+
+Or, from a marketplace added elsewhere: `/plugin install sdlc --marketplace songofthewings/anniekohut-tools`.
+
 ## Quick start
 
 ```
@@ -21,6 +30,7 @@ Install the plugin once; each project keeps only its config, templates and a sho
 
 ## Available now
 
+- Core agents: `requirements-analyst`, `researcher`, `implementer`, `test-writer`, `doc-writer` (documentation tasks, inside `docs.write`), `reviewer`, `review-verifier`, `autotest-analyst`.
 - `/sdlc:init`: interview wizard that detects languages, build tool, ticket prefixes and commit style, then writes `.sdlc/config.yaml` after showing a diff. Sections: identity, tracker, docs, build, deploy, conventions, review, autotests, extensions, autonomy; `--section` redoes one.
 - Your own agents and skills: found in `.claude/`, `~/.claude/` and installed plugins at the start of every run, attached to files with path triggers (`extensions.triggers`) and to steps with hooks (`extensions.step_hooks`, an agent, a skill or `run:<command>`). A matching trigger always beats a core agent.
 - Guard hooks, on by default after init and active only during a run: the gate guard blocks `git commit`, `git push`, `gh pr create` and `gh workflow run` until the matching gate is recorded; the docs write guard blocks documentation files outside `docs.write` and Confluence writes outside the configured subtree. `SDLC_GUARD=off` switches them off for a session. See `docs/guidelines/gates.md`.

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### doc-writer agent, install line
+- New core agent `sdlc:doc-writer` for plan tasks whose files are documentation. It writes only under `docs.write` (and Confluence under `parent_page_id`), reports page IDs for `confluence_pages`, and never touches code, tests or git history. `plan` can assign it, `implement` runs it in the same wave as implementers.
+- Plugin README has the marketplace install line.
+
 ### Phase 6: extensions, guard hooks, adopt
 - **Roster** (`scripts/roster.py`): finds custom agents and skills in `.claude/` of the project, `~/.claude/` and installed plugins, next to the core `sdlc:` agents. `/sdlc:run` builds `<run>/roster.json` at the start of a run (and on resume). References are `project:<name>`, `user:<name>` or `<plugin>:<name>`. `extensions.roster: manual` limits it to the core agents and what the config names.
 - **Triggers**: `extensions.triggers` (`paths` globs with `**`, `agent`, optional `steps`). `roster.py select` lists the triggered agents for a step and files; `implement` uses it so the trigger's agent does that task instead of a core agent, `review` adds it as a reviewer, `plan` names it in the task. Description matches (`suggested`) are a hint for the planner only.
