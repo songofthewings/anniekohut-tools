@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Doctor: Claude-usage audit
+- `/sdlc:doctor` now also checks how the project uses Claude (`scripts/audit.py`). Always on: CLAUDE.md exists, is not over 200 lines, has no absolute paths or secrets, and no agent or skill is defined twice. New finding level `info` (a fact or proposal); these findings never change the exit code.
+- `/sdlc:doctor --deep` adds: project complexity tier with advice; CLAUDE.md drift (paths and npm/make/script commands that no longer exist, source folders it never mentions, commits since it was last changed); agent drift (dead paths, files they name changed a lot since); near-duplicate and core-overlapping agents with a recommended action; coverage of frontend, database, infra, security, API, mobile and data areas by agents, with proposed agents and skills and a hint when a covering agent has no trigger; Confluence facts. The doctor skill then compares the Confluence pages with the code through the Atlassian connector (read only).
+- `/sdlc:init` ends by offering `/sdlc:doctor --deep` (yes, later, no) and waits for the answer. Documented in `/sdlc:help` and the README.
+- `doctor.py --home DIR` replaces `~` for user agents (tests). Tests: `tests/test_audit.py`.
+
 ### doc-writer agent, install line
 - New core agent `sdlc:doc-writer` for plan tasks whose files are documentation. It writes only under `docs.write` (and Confluence under `parent_page_id`), reports page IDs for `confluence_pages`, and never touches code, tests or git history. `plan` can assign it, `implement` runs it in the same wave as implementers.
 - Plugin README has the marketplace install line.

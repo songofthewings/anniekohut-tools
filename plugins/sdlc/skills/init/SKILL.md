@@ -2,7 +2,7 @@
 name: init
 description: Configure the SDLC framework for the current project. An interview wizard that detects languages, build tool, ticket prefixes and commit style, proposes defaults, and writes .sdlc/config.yaml, templates and a small managed CLAUDE.md block after showing a diff. Use once per project, or with --section to redo one part.
 argument-hint: "[--section identity|tracker|docs|build|deploy|conventions|review|autotests|extensions|autonomy] [--force]"
-allowed-tools: Bash(python3 -I *), Bash(git *), Bash(gh *), Bash(jq *), Read, AskUserQuestion
+allowed-tools: Bash(python3 -I *), Bash(git *), Bash(gh *), Bash(jq *), Read, AskUserQuestion, Skill
 ---
 
 # /sdlc:init
@@ -208,3 +208,4 @@ The base check in step 0 knows nothing about the project. After the answers are 
    ```
    Show it only; do not write it.
 6. Remind the user to commit `.sdlc/config.yaml`, `.sdlc/templates/` and the `CLAUDE.md` block, and not `.sdlc/config.local.yaml`.
+7. Offer the deep Claude-usage analysis. Ask once with AskUserQuestion: "Run /sdlc:doctor --deep now?" with options **yes (Recommended for a project that already has a CLAUDE.md, agents or Confluence docs)** (checks CLAUDE.md and agents against the code, duplicates, coverage, proposals and Confluence freshness; read-only, takes a minute on a large repository), **later** (tell them the command is `/sdlc:doctor --deep` and that it can be run any time) and **no**. Wait for the answer; never start it without one. On yes, run `doctor.py --project "$PWD" --deep --json` and follow step 4 of the doctor skill (`Skill` tool, `sdlc:doctor`, args `--deep`) to report it. It proposes changes only; apply none without the user's approval. Skip this offer when `--section` was used for a single small part and the user has already been offered it in this session.

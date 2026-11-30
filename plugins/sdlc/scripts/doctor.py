@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Backend for `/sdlc:doctor`: preflight tools plus config validation.
 
-Usage: python3 -I doctor.py [--project DIR] [--json] [--skip-tools]
+Usage: python3 -I doctor.py [--project DIR] [--json] [--skip-tools] [--deep] [--home DIR]
 
 Tool checks come in two parts. Without a config, only the base tools (python3, git, gh, jq). With a config, also what the
 configured flow needs: build, test and lint programs (and the pytest or ruff module), language runtimes, review tools,
 gh login and write access to the origin repo, and the Atlassian connector when Jira or Confluence is used.
+Claude-usage checks (scripts/audit.py) always run in a light form: CLAUDE.md exists and is not oversized, no duplicate agent or skill names.
+`--deep` adds the full analysis: project complexity, CLAUDE.md and agent drift against the code, duplicate and overlap analysis,
+coverage of the project's areas by agents, proposals for new agents and skills, and the facts for the Confluence freshness check.
+These findings are "ok", "info" or "warn", never "error", so they do not change the exit code.
 Exit code: 0 = ok or warnings only, 1 = at least one error.
 """
 import argparse
@@ -294,6 +298,8 @@ def main(argv=None):
     ap.add_argument("--project", default=".")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--skip-tools", action="store_true")
+    ap.add_argument("--deep", action="store_true", help="full Claude-usage analysis (complexity, drift, duplicates, coverage, proposals)")
+    ap.add_argument("--home", help="replaces ~ when looking for user agents and skills (tests)")
     args = ap.parse_args(argv)
     project = os.path.abspath(args.project)
     results = ([] if args.skip_tools else preflight())
@@ -317,12 +323,24 @@ def main(argv=None):
             config = None
         if isinstance(config, dict):
             results += check_environment(project, config)
+    config = None
+    try:
+        loaded = sdlclib.load_file(os.path.join(project, ".sdlc", "config.yaml"))
+        config = loaded if isinstance(loaded, dict) else None
+    except (sdlclib.YamlError, OSError):
+        pass
+    import audit
+    audit_results, facts = audit.audit(project, args.home, config, args.deep)
+    results += audit_results
     errors = sum(1 for r in results if r["level"] == "error")
     if args.json:
-        json.dump({"ok": errors == 0, "results": results}, sys.stdout, indent=2)
+        doc = {"ok": errors == 0, "results": results}
+        if args.deep:
+            doc["deep"] = facts
+        json.dump(doc, sys.stdout, indent=2)
         print()
     else:
-        mark = {"ok": "ok   ", "warn": "WARN ", "error": "ERROR"}
+        mark = {"ok": "ok   ", "info": "info ", "warn": "WARN ", "error": "ERROR"}
         for r in results:
             line = "%s %-28s %s" % (mark[r["level"]], r["where"], r["message"])
             if r.get("fix"):

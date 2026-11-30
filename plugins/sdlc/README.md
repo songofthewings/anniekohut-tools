@@ -20,8 +20,8 @@ Or, from a marketplace added elsewhere: `/plugin install sdlc --marketplace song
 ## Quick start
 
 ```
-/sdlc:init                      # once per project
-/sdlc:doctor                    # checks config and tools
+/sdlc:init                      # once per project (at the end it offers /sdlc:doctor --deep)
+/sdlc:doctor                    # checks config and tools (add --deep for the Claude-usage analysis)
 /sdlc:run ABC-123               # or: /sdlc:run "add retry to the importer"
 /sdlc:run --resume              # continue an interrupted run
 /sdlc:adopt                     # already have a long CLAUDE.md and your own agents? start here
@@ -37,7 +37,7 @@ Or, from a marketplace added elsewhere: `/plugin install sdlc --marketplace song
 - `/sdlc:adopt`: for a project with a long `CLAUDE.md` and its own agents. Proposes what moves into the config, which agents overlap the core ones and which specialists to attach, and a slimmer `CLAUDE.md`. Writes only `.sdlc/adopt/` until you approve each change, and never deletes anything.
 - `/sdlc:run <ticket|text>`: drives steps 1 to 13: requirements, research, complexity, plan (gate G1), implementation by size, build and test with up to 3 automatic fix attempts, code review with an adversarial pass (G2), commit (G3), deploy (G4), pull request (G5), autotest guide (G6) and a done report. `--resume` continues an interrupted run. Commit, deploy and PR only happen after their gate.
 - `/sdlc:status`, and each step alone: `/sdlc:analyze`, `/sdlc:research`, `/sdlc:assess`, `/sdlc:plan`, `/sdlc:implement`, `/sdlc:verify`, `/sdlc:review`, `/sdlc:commit`, `/sdlc:deploy`, `/sdlc:pr`, `/sdlc:autotest-guide`, `/sdlc:report`. `/sdlc:help` lists everything with examples.
-- `/sdlc:doctor`: checks the tools the configured flow needs (python3, git, gh with login and write access, build, test and lint programs, language runtimes, review tools, the Atlassian connector for Jira and Confluence) and validates the config against `schema/config.schema.json`.
+- `/sdlc:doctor`: (`--deep` for the full Claude-usage analysis; `/sdlc:init` offers it at the end and waits for your answer) checks the tools the configured flow needs (python3, git, gh with login and write access, build, test and lint programs, language runtimes, review tools, the Atlassian connector for Jira and Confluence) and validates the config against `schema/config.schema.json`. It also audits how the project uses Claude: a quick check on every run (CLAUDE.md exists and is not over 200 lines, no duplicate agent or skill names), and with `/sdlc:doctor --deep` the full analysis: project complexity, CLAUDE.md and agents compared with the code (missing paths and commands, changes since they were last updated), duplicate and overlapping agents with a recommended action, which areas (frontend, database, infra, security, API) have no agent, proposals for new agents and skills, and whether the Confluence pages are still current.
 
 ## Known limits
 

@@ -25,8 +25,8 @@ Read-only. Print the reference below. With a topic in `$ARGUMENTS` (a command na
 
 | Command | What it does | Options | Example |
 |---|---|---|---|
-| `/sdlc:init` | Interview that detects the project and writes `.sdlc/config.yaml`, templates and a CLAUDE.md block. Tracker, docs (and whether plans go to git), build, deploy, conventions, review, autotests, extensions (your own agents, triggers, step hooks), autonomy (gate mode, guard hooks). | `--section identity\|tracker\|docs\|build\|deploy\|conventions\|review\|autotests\|extensions\|autonomy` redoes one part; `--force` starts over | `/sdlc:init --section deploy` |
-| `/sdlc:doctor` | Checks the config and the tools it needs: python3, git, gh (login and write access), build, test and lint programs, language runtimes, review tools, the Atlassian connector for Jira and Confluence. | none | `/sdlc:doctor` |
+| `/sdlc:init` | Interview that detects the project and writes `.sdlc/config.yaml`, templates and a CLAUDE.md block. Tracker, docs (and whether plans go to git), build, deploy, conventions, review, autotests, extensions (your own agents, triggers, step hooks), autonomy (gate mode, guard hooks). At the end it offers `/sdlc:doctor --deep` and waits for your answer. | `--section identity\|tracker\|docs\|build\|deploy\|conventions\|review\|autotests\|extensions\|autonomy` redoes one part; `--force` starts over | `/sdlc:init --section deploy` |
+| `/sdlc:doctor` | Checks the config and the tools it needs: python3, git, gh (login and write access), build, test and lint programs, language runtimes, review tools, the Atlassian connector for Jira and Confluence. Also checks CLAUDE.md and agent/skill duplicates; `--deep` adds complexity, drift against the code, coverage, proposals and a Confluence freshness check. | `--deep` | `/sdlc:doctor --deep` |
 | `/sdlc:run` | The driver. Runs steps 1 to 13 in order, stops at gates, keeps state on disk. | `<ticket\|text>` the work; `--resume` continue; `--from N` / `--to N` run a range; `--skip 2,9` skip skippable steps; `--yolo-gates=G1,G2` auto-approve G1, G2 or G6 (never G3, G4, G5) | `/sdlc:run ABC-123`<br>`/sdlc:run "list installed python modules" --skip 2`<br>`/sdlc:run "deploy feat/x" --from 9 --to 10` |
 | `/sdlc:status` | Shows runs: steps done, next action or gate, size, plan revision. | `[run-folder\|ticket]` | `/sdlc:status ABC-123` |
 | `/sdlc:analyze` | Step 1. Requirements into `requirements.md`; asks only blocking questions. | `<run-folder>` | `/sdlc:analyze docs/plans/ABC-123-retry` |
@@ -128,6 +128,7 @@ You can also edit `.sdlc/config.yaml` by hand and run `/sdlc:doctor` to validate
 - Pick a run back up: `/sdlc:run --resume`
 - Review what you have right now: `/sdlc:review`
 - Deploy only: `/sdlc:run "deploy <branch>" --from 9 --to 10` (several steps in a row: see "Running only some steps")
+- Audit CLAUDE.md, agents, skills and Confluence docs against the code: `/sdlc:doctor --deep` (`/sdlc:init` offers it when it finishes)
 - Redo one config part after something changed: `/sdlc:init --section build` (see "Changing the configuration later")
 
 ## Files
