@@ -13,6 +13,7 @@ Commands (all take --run DIR except new/list):
   add   --run DIR --field commits --value SHA
   revise-plan --run DIR                bump plan revision; steps 4-7 and gates G1/G2 run again (review loop 7 -> 4)
   resume --run DIR                     clear the stopped flag; the gate that stopped the run asks again
+  attempt --run DIR [--reset]          count a verify attempt (step 6); prints the new count. --reset sets it to 0
   list  --plans-dir D [--all]          runs in a plans dir, newest first
 Exit codes: 0 ok, 1 invalid state or usage, 2 not found.
 """
@@ -128,7 +129,7 @@ def new_run(plans_dir, ticket, title, source=None, first=1, last=13, skip=(), br
     st = {"state_version": STATE_VERSION, "ticket": ticket, "title": title, "slug": slugify(title),
           "source": source or title, "created": now(), "updated": now(), "range": [first, last],
           "branch": branch, "size": None, "plan_revision": 1, "steps": steps, "gates": {},
-          "commits": [], "deploy_run_id": None, "pr_url": None, "stopped": False}
+          "commits": [], "verify_attempts": 0, "deploy_run_id": None, "pr_url": None, "stopped": False}
     save(run, st)
     return run, st
 
@@ -196,7 +197,8 @@ def next_action(st):
 def summary(run, st):
     nxt = next_action(st)
     return {"run": run, "ticket": st["ticket"], "title": st["title"], "size": st["size"],
-            "plan_revision": st["plan_revision"], "next": nxt,
+            "plan_revision": st["plan_revision"], "next": nxt, "branch": st.get("branch"),
+            "verify_attempts": st.get("verify_attempts", 0),
             "steps": {n: st["steps"][str(n)]["status"] for n in sorted(STEPS)},
             "gates": {g: v.get("decision") for g, v in st["gates"].items()},
             "updated": st["updated"]}
@@ -220,7 +222,7 @@ def list_runs(plans_dir, include_all=False):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["new", "show", "next", "step", "gate", "set", "add", "revise-plan", "resume", "list"])
+    ap.add_argument("command", choices=["new", "show", "next", "step", "gate", "set", "add", "revise-plan", "resume", "attempt", "list"])
     ap.add_argument("pairs", nargs="*", help="key=value for 'set'")
     ap.add_argument("--run")
     ap.add_argument("--plans-dir")
@@ -239,6 +241,7 @@ def main(argv=None):
     ap.add_argument("--field")
     ap.add_argument("--value")
     ap.add_argument("--all", action="store_true")
+    ap.add_argument("--reset", action="store_true")
     a = ap.parse_args(argv)
 
     def need(*names):
@@ -281,6 +284,8 @@ def main(argv=None):
                     if a.field not in LIST_FIELDS:
                         raise StateError("cannot append to %r" % a.field)
                     st[a.field].append(a.value)
+                elif a.command == "attempt":
+                    st["verify_attempts"] = 0 if a.reset else st.get("verify_attempts", 0) + 1
                 elif a.command == "resume":
                     st["stopped"] = False
                 elif a.command == "revise-plan":

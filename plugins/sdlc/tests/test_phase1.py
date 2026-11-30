@@ -37,6 +37,11 @@ def slurp(path):
         return fh.read()
 
 
+def run_detect(*argv):
+    with contextlib.redirect_stdout(io.StringIO()):
+        return detect.main(list(argv))
+
+
 def run_init(project, *args, answers=None):
     argv = ["--project", project] + list(args)
     if answers is not None:
@@ -229,6 +234,89 @@ class HostTests(unittest.TestCase):
     def test_old_config_without_host_is_valid(self):
         self.assertEqual([f for f in sdlclib.check_config({"schema": 1, "project": {"name": "x"}})
                           if f["level"] == "error"], [])
+
+
+class LocalToolTests(unittest.TestCase):
+    def fake_mvn(self, ok=True):
+        d = tempfile.mkdtemp(prefix="sdlc-mvn-")
+        os.makedirs(os.path.join(d, "bin"))
+        path = os.path.join(d, "bin", "mvn")
+        body = '#!/bin/sh\necho "Apache Maven 3.9.9"\n' if ok else '#!/bin/sh\necho "The JAVA_HOME environment variable is not defined correctly" >&2\nexit 1\n'
+        with open(path, "w") as fh:
+            fh.write(body)
+        os.chmod(path, 0o755)
+        return d, path
+
+    def test_check_tool_accepts_file_bin_dir_and_home(self):
+        home, path = self.fake_mvn()
+        for given in (path, os.path.dirname(path), home):
+            res = detect.check_tool(given)
+            self.assertTrue(res["ok"], given)
+            self.assertEqual(res["path"], path)
+            self.assertIn("Apache Maven", res["version"])
+
+    def test_check_tool_errors(self):
+        self.assertEqual(detect.check_tool("/nonexistent/mvn")["error"], "no such file")
+        _, bad = self.fake_mvn(ok=False)
+        res = detect.check_tool(bad)
+        self.assertFalse(res["ok"])
+        self.assertEqual(res["hint"], "check JAVA_HOME")
+        plain = os.path.join(tempfile.mkdtemp(), "mvn")
+        open(plain, "w").close()
+        self.assertEqual(detect.check_tool(plain)["error"], "not executable")
+
+    def test_maven_not_on_path_is_reported_with_candidates(self):
+        p = make_project("maven-app", [])
+        home, path = self.fake_mvn()
+        old = dict(os.environ)
+        try:
+            os.environ["PATH"] = "/usr/bin:/bin"
+            os.environ["MAVEN_HOME"] = home
+            build = detect.detect(p)["builds"][0]
+        finally:
+            os.environ.clear()
+            os.environ.update(old)
+        import shutil as _sh
+        if not _sh.which("mvn", path="/usr/bin:/bin"):
+            self.assertFalse(build["available"])
+            self.assertIn(path, build["candidates"])
+
+    def test_wrapper_counts_as_available(self):
+        p = make_project("maven-app", [])
+        w = os.path.join(p, "mvnw")
+        with open(w, "w") as fh:
+            fh.write("#!/bin/sh\n")
+        os.chmod(w, 0o755)
+        self.assertTrue(detect.detect(p)["builds"][0]["available"])
+
+    def test_doctor_warns_when_tool_missing_and_accepts_local_path(self):
+        p = make_project("maven-app", [])
+        cfg = {"schema": 1, "project": {"name": "x"},
+               "build": {"tool": "custom", "commands": {"build": "nonexistent-tool-xyz build", "test": "true"}}}
+        os.makedirs(os.path.join(p, ".sdlc"), exist_ok=True)
+        with open(os.path.join(p, ".sdlc", "config.yaml"), "w") as fh:
+            fh.write(sdlclib.dumps(cfg))
+        warns = [r["where"] for r in doctor.check_project(p) if r["level"] == "warn"]
+        self.assertIn("build.commands.build", warns)
+        _, path = self.fake_mvn()
+        with open(os.path.join(p, ".sdlc", "config.local.yaml"), "w") as fh:
+            fh.write(sdlclib.dumps({"tools": {"nonexistent-tool-xyz": path}}))
+        res = doctor.check_project(p)
+        self.assertNotIn("build.commands.build", [r["where"] for r in res if r["level"] == "warn"])
+        self.assertIn("tools.nonexistent-tool-xyz", [r["where"] for r in res if r["level"] == "ok"])
+
+    def test_cli_check_tool_exit_code(self):
+        _, path = self.fake_mvn()
+        self.assertEqual(run_detect("--check-tool", path), 0)
+        self.assertEqual(run_detect("--check-tool", "/nope/mvn"), 1)
+
+    def test_init_writes_local_tool_path(self):
+        p = make_project("maven-app", [])
+        _, path = self.fake_mvn()
+        self.assertEqual(run_init(p, answers={"_local": {"tools": {"mvn": path}}})[0], 0)
+        self.assertEqual(sdlclib.load_file(os.path.join(p, ".sdlc", "config.local.yaml"))["tools"]["mvn"], path)
+        self.assertNotIn(path, slurp(os.path.join(p, ".sdlc", "config.yaml")))
+        self.assertIn("tools.mvn", [r["where"] for r in doctor.check_project(p) if r["level"] == "ok"])
 
 
 class DetectTests(unittest.TestCase):

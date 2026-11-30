@@ -1,7 +1,12 @@
 {
   "name": "anniekohut-tools",
-  "owner": { "name": "anniekohut" },
-  "metadata": { "description": "Claude Code plugins and skills by anniekohut" },
+  "owner": {
+    "name": "Anna Kohut",
+    "url": "https://anniekohut.com"
+  },
+  "metadata": {
+    "description": "Claude Code plugins and skills by Anna Kohut"
+  },
   "plugins": [
     {
       "name": "sdlc",

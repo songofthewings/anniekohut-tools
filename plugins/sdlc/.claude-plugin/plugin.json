@@ -2,5 +2,11 @@
   "name": "sdlc",
   "version": "0.0.1",
   "description": "Gated, resumable SDLC flow (requirements to done report) with per-project configuration",
+  "author": {
+    "name": "Anna Kohut",
+    "url": "https://anniekohut.com"
+  },
+  "homepage": "https://anniekohut.com",
+  "repository": "https://github.com/songofthewings",
   "license": "MIT"
 }

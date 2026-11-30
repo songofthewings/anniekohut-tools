@@ -1,6 +1,6 @@
 ---
 name: run
-description: Drive the SDLC flow for a ticket or a free-text requirement, from requirements to plan approval (steps 1 to 4 are available; later steps are added in later versions). Creates or resumes a run folder, runs each step in order, stops at gates for a decision, and records everything in state.json. Use to start new work or to continue an interrupted run.
+description: Drive the SDLC flow for a ticket or a free-text requirement, from requirements through plan approval to implementation and verification (steps 1 to 6; later steps are added in later versions). Creates or resumes a run folder, runs each step in order, stops at gates for a decision, and records everything in state.json. Use to start new work or to continue an interrupted run.
 argument-hint: "<ticket|text> [--resume] [--from N] [--to N] [--skip 2,9] [--yolo-gates=G1,G2]"
 allowed-tools: Bash(python3 -I *), Read, Write, Edit, Grep, Glob, AskUserQuestion, Agent, Skill
 ---
@@ -37,7 +37,7 @@ Repeat:
 1. `python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/state.py" next --run <run>`
 2. By `action`:
    - `step`: run the step (below). Mark it `running` before, and the step skill marks it `done` at the end. If it fails, mark it `failed` with a note and stop.
-   - `gate`: ask the gate following `gates.md` (G1 is the only gate in this version). Record the decision, then act on it: `approve` continues, `adjust` reruns the step with the user's note, `stop` ends the session with a one-paragraph status and the resume command.
+   - `gate`: ask the gate following `gates.md` (G1 is the only gate in this version; step 6 asks the user itself when it runs out of attempts). Record the decision, then act on it: `approve` continues, `adjust` reruns the step with the user's note, `stop` ends the session with a one-paragraph status and the resume command.
    - `done`: print the closing summary (below) and finish.
    - `stopped` / `failed`: report why and what the user can do.
 
@@ -49,7 +49,9 @@ Repeat:
 | 2 | `sdlc:research` | Skippable. Skip it by default for size S requests only if the user passed `--skip 2`. |
 | 3 | `sdlc:assess` | Always. |
 | 4 | `sdlc:plan` | Always. Ends at gate G1. |
-| 5 to 13 | not available yet | After G1 is approved, tell the user the plan is approved and that implementation, verification, review, commit, deploy, PR and report arrive in later versions. Mark nothing past step 4. Print the run folder and stop. |
+| 5 | `sdlc:implement` | Always. Asks about the branch first. Delegates by size. |
+| 6 | `sdlc:verify` | Always. Up to 3 fix attempts, then asks the user. |
+| 7 to 13 | not available yet | After step 6 is done, tell the user the code is built and tested, and that review, commit, deploy, PR and report arrive in later versions. Print the run folder, the branch, and `git status --short`. Do not commit. Stop. |
 
 Invoke a step with the Skill tool, passing the run folder as the argument, for example `Skill(skill: "sdlc:analyze", args: "<run>")`. If the Skill tool is not available, read the step's `SKILL.md` and follow it yourself.
 
@@ -59,4 +61,4 @@ Invoke a step with the Skill tool, passing the run folder as the argument, for e
 
 ## 4. Closing summary
 
-Show: ticket and title, size, plan revision, where `requirements.md`, `research.md` and `plan.md` are, the decision at G1, and the resume command (`/sdlc:run --resume`).
+Show: ticket and title, size, plan revision, where `requirements.md`, `research.md`, `plan.md`, `implement.md` and `verify.md` are, the branch, the decision at G1, the verify result and attempts used, and the resume command (`/sdlc:run --resume`).

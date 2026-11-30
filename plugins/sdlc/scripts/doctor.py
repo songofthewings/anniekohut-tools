@@ -76,9 +76,42 @@ def check_project(project):
         if ".sdlc/config.local.yaml" not in text and ".sdlc/" not in text:
             findings.append({"level": "warn", "where": ".gitignore",
                              "message": "config.local.yaml is not git-ignored"})
+    findings += check_build_tool(project, config)
     if not any(f["level"] == "error" for f in findings):
         findings.append({"level": "ok", "where": ".sdlc/config.yaml", "message": "valid"})
     return findings
+
+
+def check_build_tool(project, config):
+    """Warn when the executable behind build.commands.build cannot be found (PATH, wrapper, or tools: in local config)."""
+    cmd = ((config.get("build") or {}).get("commands") or {}).get("build")
+    if not cmd or not cmd.split():
+        return []
+    first = cmd.split()[0]
+    local = {}
+    lp = os.path.join(project, ".sdlc", "config.local.yaml")
+    if os.path.isfile(lp):
+        try:
+            local = (sdlclib.load_file(lp) or {}).get("tools") or {}
+        except (sdlclib.YamlError, OSError):
+            pass
+    base = os.path.basename(first)
+    override = local.get(base) or local.get(first)
+    if override:
+        if os.path.isfile(os.path.expanduser(override)) and os.access(os.path.expanduser(override), os.X_OK):
+            return [{"level": "ok", "where": "tools.%s" % base, "message": "local path %s" % override}]
+        return [{"level": "warn", "where": "tools.%s" % base,
+                 "message": "path %s in config.local.yaml is not an executable file" % override,
+                 "fix": "run /sdlc:init --section build"}]
+    if first.startswith("./") or os.path.isabs(first):
+        found = os.access(os.path.join(project, first), os.X_OK)
+    else:
+        found = bool(shutil.which(first))
+    if found:
+        return []
+    return [{"level": "warn", "where": "build.commands.build",
+             "message": "'%s' is not on PATH and no local path is configured: verify (step 6) will stop" % first,
+             "fix": "run /sdlc:init --section build and give the %s location" % base}]
 
 
 def main(argv=None):

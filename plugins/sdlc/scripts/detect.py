@@ -2,12 +2,15 @@
 """Detect project facts for `/sdlc:init`. Prints JSON. Read-only.
 
 Usage: python3 -I detect.py [--project DIR]
+       python3 -I detect.py --check-tool PATH    validate a Maven executable or home directory
 """
 import argparse
 import collections
 import json
 import os
+import glob
 import re
+import shutil
 import subprocess
 import sys
 
@@ -39,8 +42,14 @@ def detect_build(project):
     found = []
     if exists("pom.xml"):
         wrapper = exists("mvnw")
-        found.append({"tool": "maven", "language": "java", "marker": "pom.xml",
-                      "runner": "./mvnw" if wrapper else "mvn", "wrapper": wrapper})
+        wrapper_ok = wrapper and os.access(os.path.join(project, "mvnw"), os.X_OK)
+        on_path = bool(shutil.which("mvn"))
+        entry = {"tool": "maven", "language": "java", "marker": "pom.xml",
+                 "runner": "./mvnw" if wrapper else "mvn", "wrapper": wrapper,
+                 "executable": "mvn", "available": bool(wrapper_ok or on_path), "on_path": on_path}
+        if not entry["available"]:
+            entry["candidates"] = maven_candidates()
+        found.append(entry)
     for marker in ("pyproject.toml", "setup.py", "setup.cfg", "requirements.txt"):
         if exists(marker):
             text = read(os.path.join(project, marker))
@@ -53,6 +62,55 @@ def detect_build(project):
     if exists("build.gradle") or exists("build.gradle.kts"):
         found.append({"tool": "custom", "language": "java", "marker": "build.gradle"})
     return found
+
+
+def maven_candidates():
+    """Likely locations of a Maven executable that is not on PATH. Existing, executable files only."""
+    home = os.path.expanduser("~")
+    patterns = []
+    for var in ("MAVEN_HOME", "M2_HOME"):
+        if os.environ.get(var):
+            patterns.append(os.path.join(os.environ[var], "bin", "mvn"))
+    patterns += [
+        "/opt/homebrew/bin/mvn", "/usr/local/bin/mvn", "/usr/share/maven/bin/mvn", "/opt/maven*/bin/mvn",
+        "/usr/local/apache-maven*/bin/mvn", "/opt/apache-maven*/bin/mvn",
+        os.path.join(home, ".sdkman/candidates/maven/current/bin/mvn"),
+        os.path.join(home, ".m2/wrapper/dists/*/*/*/bin/mvn"),
+        os.path.join(home, "apache-maven*/bin/mvn"), os.path.join(home, "tools/*maven*/bin/mvn"),
+        # IntelliJ IDEA bundled Maven
+        "/Applications/IntelliJ IDEA*.app/Contents/plugins/maven/lib/maven3/bin/mvn",
+        os.path.join(home, "Applications/*/IntelliJ IDEA*.app/Contents/plugins/maven/lib/maven3/bin/mvn"),
+        os.path.join(home, "Applications/IntelliJ IDEA*.app/Contents/plugins/maven/lib/maven3/bin/mvn"),
+    ]
+    found = []
+    for pat in patterns:
+        for path in sorted(glob.glob(pat)):
+            if os.path.isfile(path) and os.access(path, os.X_OK) and path not in found:
+                found.append(path)
+    return found[:6]
+
+
+def check_tool(path, timeout=30):
+    """Run `<path> --version`. Returns {ok, path, version|error}. A bad JAVA_HOME shows up here."""
+    path = os.path.expanduser(path.strip())
+    if os.path.isdir(path):  # user gave the Maven home or its bin directory
+        for cand in (os.path.join(path, "bin", "mvn"), os.path.join(path, "mvn")):
+            if os.path.isfile(cand):
+                path = cand
+                break
+    if not os.path.isfile(path):
+        return {"ok": False, "path": path, "error": "no such file"}
+    if not os.access(path, os.X_OK):
+        return {"ok": False, "path": path, "error": "not executable"}
+    try:
+        r = subprocess.run([path, "--version"], capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {"ok": False, "path": path, "error": str(exc)}
+    text = (r.stdout + r.stderr).strip()
+    if r.returncode != 0:
+        return {"ok": False, "path": path, "error": text.splitlines()[-1] if text else "exit %d" % r.returncode,
+                "hint": "check JAVA_HOME" if "JAVA_HOME" in text else None}
+    return {"ok": True, "path": path, "version": text.splitlines()[0] if text else ""}
 
 
 def detect_project_name(project, builds):
@@ -140,10 +198,16 @@ def detect(project):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--project", default=".")
+    ap.add_argument("--check-tool", metavar="PATH", help="validate a Maven executable (or Maven home) and print its version")
     args = ap.parse_args(argv)
+    if args.check_tool:
+        res = check_tool(args.check_tool)
+        json.dump(res, sys.stdout, indent=2)
+        sys.stdout.write("\n")
+        return 0 if res["ok"] else 1
     json.dump(detect(args.project), sys.stdout, indent=2)
     sys.stdout.write("\n")
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

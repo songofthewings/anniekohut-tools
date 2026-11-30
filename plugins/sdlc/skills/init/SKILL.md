@@ -13,7 +13,7 @@ Rules:
 - Detect first, propose, then ask the user to confirm. Ask in small groups (at most 4 questions per `AskUserQuestion` call). If `AskUserQuestion` is not available in this context, ask the same questions as a numbered list in plain text.
 - Put the recommended option first and mark it "(Recommended)".
 - Change nothing outside `.sdlc/`, the docs directories named in the config, `.gitignore` and the managed block in `CLAUDE.md` (and `AGENTS.md` for Codex), and only after the user has seen the diff.
-- Secrets never go in the config. Machine-specific values (a local tool path) go under `_local` in the answers.
+- Secrets never go in the config. Machine-specific values (a local tool path such as the Maven location) go under `_local.tools` in the answers, which writes `.sdlc/config.local.yaml`.
 - If `$ARGUMENTS` contains `--section NAME`, run only the matching step below and pass `--section NAME` to the script. Mapping: identity=step 1, tracker=step 2, docs=step 3, build=step 4, conventions=step 6, deploy=defaults only (see "Not yet interactive").
 
 ## Step 0. Preflight
@@ -75,9 +75,31 @@ Answers keys: `docs.local`, `docs.read`, `docs.write`, `docs.confluence`.
 
 Show the preset commands that detection chose (maven or python; anything else is `custom` and the user supplies the commands). Let the user confirm or edit `build`, `test`, `test_single` (must contain `{test}`), `lint` and `coverage`. Use `null` for a command that does not exist.
 
-Then **dry-run once**: run the confirmed `build` command and then the `test` command with the Bash tool (timeout 10 minutes each). Report pass or fail and the last lines of output. On failure, ask whether to fix the command, keep it anyway, or skip. If the tool is not on PATH and the user gives a local path, record it as `_local: { tools: { <name>: <path> } }` and do not put it in the committed config.
+### 4a. Is the build tool available?
 
-Answers keys: `build.tool`, `build.commands.*`.
+Detection reports `builds[].available` (the Maven wrapper `./mvnw`, or `mvn` on PATH). If it is `true`, go to 4b.
+
+If it is `false` (for Maven: no wrapper and `mvn` not on PATH), tell the user plainly that Maven was not found, and ask with `AskUserQuestion`:
+1. **Specify the Maven location (Recommended)**: if `builds[].candidates` is not empty, list them as options in this question (each as its own option, path as the label) plus "Type a path"; otherwise ask for a path. Accept the Maven home, its `bin` directory, or the `mvn` file itself.
+2. Skip the check for now: continue without a dry run. Warn that `/sdlc:verify` will stop at the first run until a path is set.
+3. Maven is installed, but under a name or alias I will explain: take their explanation and set the command accordingly.
+
+For option 1, validate the path before using it:
+
+```
+python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/detect.py" --check-tool "<path>"
+```
+
+- On `ok: true`, show the version line. Record it as `_local: { tools: { mvn: "<resolved path from the result>" } }` in the answers. It goes to `.sdlc/config.local.yaml`, never to the committed config. The command strings in `build.commands` stay as `mvn ...`; the framework swaps in the local path when it runs them.
+- On `ok: false`, show the error (if there is a `hint` about `JAVA_HOME`, say so and ask the user to fix it or point to a different Maven), then ask again. Allow at most three tries before falling back to option 2.
+
+Offer the same flow for any other build command whose first word is not found (`which <word>` fails), recording `_local: { tools: { <word>: <path> } }`.
+
+### 4b. Dry run
+
+Run the confirmed `build` command and then the `test` command with the Bash tool (timeout 10 minutes each). If a local tool path was recorded, replace the leading executable in the command with that path for this run (`mvn -B test` becomes `<path> -B test`). Report pass or fail and the last lines of output. On failure, ask whether to fix the command, keep it anyway, or skip.
+
+Answers keys: `build.tool`, `build.commands.*`, and `_local.tools.*` when a local path was given.
 
 ## Step 6. Conventions
 
