@@ -2,6 +2,10 @@
 
 Status: DRAFT · Size: {S|M|L|XL} · Revision: 1
 
+## Summary
+
+<Five lines at most, for the person approving: what will change and why, the approach in one sentence, the number of tasks, the main risk, anything that needs a decision. This block is what the approval question shows; details follow below.>
+
 ## Complexity assessment
 
 | Factor | Score | Note |

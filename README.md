@@ -9,7 +9,7 @@ A Claude Code plugin marketplace.
 ## Install
 
 ```
-claude plugin marketplace add songofthewings/<this-repo> --scope user
+claude plugin marketplace add songofthewings/anniekohut-tools --scope user
 claude plugin install sdlc@anniekohut-tools --scope user
 ```
 

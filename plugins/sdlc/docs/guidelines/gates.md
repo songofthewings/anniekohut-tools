@@ -4,7 +4,7 @@ A gate is a point where the flow stops and a person decides. Every skill that re
 
 ## Asking
 
-Ask with `AskUserQuestion`: one question, 2 to 4 options, the recommended option first and marked "(Recommended)". If the tool is not available (for example in a non-interactive run, or on a host without it), ask the same question as a numbered list in plain text and wait for the reply. Never continue past a gate on a guess.
+Ask with `AskUserQuestion`: one question, 2 to 4 options, the recommended option first and marked "(Recommended)". The question must stand on its own, because the dialog can hide what was printed before it and has no room for long text. Put in it: what is being decided, a summary of the content in a few lines (for a plan: what changes, the approach, the tasks, the main risk; for a commit: the files and the message; for a PR: title, base and head), and **the absolute path of the file with the full details** with the words "more details in <path>". Never use a relative path and never ask "approve the plan?" without the summary. If the tool is not available (for example in a non-interactive run, or on a host without it), ask the same question as a numbered list in plain text and wait for the reply. Never continue past a gate on a guess.
 
 ## Recording
 
@@ -39,3 +39,4 @@ The state file keeps the full history of decisions with timestamps. A gate can o
 
 - Do the step, write its output file, and set the step `done` with `state.py step`. The driver, not the step skill, asks the gate.
 - A step run alone (`/sdlc:review`) with no active run works on the current diff and does not create state.
+- G2 triage decisions per finding: fix, accept, pr-comment, ticket, dismiss. `pr-comment` writes `<run>/review-pr-comment.md`, labelled as an AI review comment; the PR step posts it only after G5 and the user's confirmation of the text.

@@ -7,8 +7,8 @@ Install the plugin once; each project keeps only its config, templates and a sho
 ## Available now
 
 - `/sdlc:init`: interview wizard that detects languages, build tool, ticket prefixes and commit style, then writes `.sdlc/config.yaml` after showing a diff.
-- `/sdlc:run <ticket|text>`: drives steps 1 to 6: requirements, research, complexity, plan (gate G1), implementation by size, then build and test with up to 3 automatic fix attempts. `--resume` continues an interrupted run. Steps 7 to 13 (review, commit, deploy, PR, report) arrive in later versions.
-- `/sdlc:status`, and each step alone: `/sdlc:analyze`, `/sdlc:research`, `/sdlc:assess`, `/sdlc:plan`, `/sdlc:implement`, `/sdlc:verify`.
+- `/sdlc:run <ticket|text>`: drives steps 1 to 13: requirements, research, complexity, plan (gate G1), implementation by size, build and test with up to 3 automatic fix attempts, code review with an adversarial pass (G2), commit (G3), deploy (G4), pull request (G5), autotest guide (G6) and a done report. `--resume` continues an interrupted run. Commit, deploy and PR only happen after their gate.
+- `/sdlc:status`, and each step alone: `/sdlc:analyze`, `/sdlc:research`, `/sdlc:assess`, `/sdlc:plan`, `/sdlc:implement`, `/sdlc:verify`, `/sdlc:review`, `/sdlc:commit`, `/sdlc:deploy`, `/sdlc:pr`, `/sdlc:autotest-guide`, `/sdlc:report`. `/sdlc:help` lists everything with examples.
 - `/sdlc:doctor`: checks tools (python3, git, gh, jq) and validates the config against `schema/config.schema.json`.
 
 Scripts use bash and the Python standard library only.

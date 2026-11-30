@@ -1,0 +1,66 @@
+{
+  "defects": [
+    {
+      "id": "PY-mutable-default",
+      "file": "src/billing.py",
+      "line": 5
+    },
+    {
+      "id": "PY-sql-injection",
+      "file": "src/billing.py",
+      "line": 11
+    },
+    {
+      "id": "PY-empty-average",
+      "file": "src/billing.py",
+      "line": 16
+    },
+    {
+      "id": "JV-resource-leak",
+      "file": "src/Invoice.java",
+      "line": 9
+    },
+    {
+      "id": "JV-string-equals",
+      "file": "src/Invoice.java",
+      "line": 14
+    },
+    {
+      "id": "JV-swallowed-exception",
+      "file": "src/Invoice.java",
+      "line": 20
+    },
+    {
+      "id": "PH-sql-injection",
+      "file": "src/invoice.php",
+      "line": 7
+    },
+    {
+      "id": "PH-loose-in-array",
+      "file": "src/invoice.php",
+      "line": 13
+    },
+    {
+      "id": "PH-error-suppression",
+      "file": "src/invoice.php",
+      "line": 18
+    }
+  ],
+  "clean": [
+    {
+      "file": "src/billing.py",
+      "line": 21,
+      "tolerance": 2
+    },
+    {
+      "file": "src/Invoice.java",
+      "line": 27,
+      "tolerance": 2
+    },
+    {
+      "file": "src/invoice.php",
+      "line": 24,
+      "tolerance": 2
+    }
+  ]
+}

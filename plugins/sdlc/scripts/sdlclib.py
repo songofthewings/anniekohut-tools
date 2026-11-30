@@ -352,6 +352,27 @@ def check_config(config, project_dir=None):
         add("error", "deploy.workflow", "provider github-actions needs a workflow file name")
     if d.get("provider") == "custom" and not (d.get("start_command") and d.get("status_command")):
         add("error", "deploy", "provider custom needs start_command and status_command")
+    jp = (d.get("auto_tests") or {}).get("job_pattern")
+    if jp:
+        try:
+            re.compile(jp)
+        except re.error as exc:
+            add("error", "deploy.auto_tests.job_pattern", "not a valid regular expression: %s" % exc)
+    if d.get("provider") == "github-actions" and d.get("workflow") and project_dir:
+        wf = os.path.join(project_dir, ".github", "workflows", d["workflow"])
+        if not os.path.isfile(wf):
+            add("warn", "deploy.workflow", "%s not found in .github/workflows/ on this branch (deploy cannot start until it is on the base branch)" % d["workflow"])
+        else:
+            import detect as _detect
+            info = _detect.workflow_info(wf) or {}
+            if not info.get("dispatch"):
+                add("warn", "deploy.workflow", "%s has no workflow_dispatch trigger: 'gh workflow run' cannot start it" % d["workflow"])
+            else:
+                for key in (d.get("inputs") or {}):
+                    if info.get("inputs") and key not in info["inputs"]:
+                        add("warn", "deploy.inputs", "input '%s' is not declared by the workflow (it declares: %s)" % (key, ", ".join(info["inputs"])))
+            if jp and info.get("jobs") and not any(re.search(jp, j) for j in info["jobs"]):
+                add("warn", "deploy.auto_tests.job_pattern", "no job in %s matches '%s' (jobs: %s)" % (d["workflow"], jp, ", ".join(info["jobs"])))
 
     b = config.get("build", {})
     cmds = b.get("commands", {})
@@ -379,6 +400,12 @@ def check_config(config, project_dir=None):
             p = local.get(key)
             if p and not os.path.isdir(os.path.join(project_dir, p)):
                 add("warn", "docs.local.%s" % key, "directory '%s' does not exist" % p)
+        if local.get("plans") and local.get("plans_in_git") is False:
+            gi = os.path.join(project_dir, ".gitignore")
+            lines = open(gi, encoding="utf-8").read().split() if os.path.isfile(gi) else []
+            entry = local["plans"].strip("/")
+            if not any(l.strip("/") == entry for l in lines):
+                add("warn", "docs.local.plans_in_git", "plans_in_git is false but '%s/' is not in .gitignore: run /sdlc:init --section docs" % entry)
         for key in ("commit_template", "pr_template"):
             p = config.get("vcs", {}).get(key)
             if p and not os.path.isfile(os.path.join(project_dir, p)):

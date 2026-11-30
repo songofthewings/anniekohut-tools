@@ -12,6 +12,7 @@ Answers file: JSON, a partial config in the same shape as config.yaml, plus opti
   "_commit_style": "ticket-prefix" | "conventional" | "plain" (overrides detection)
 
 Sections (for --section): identity, tracker, docs, build, deploy, conventions.
+A "deploy" answer replaces the whole deploy block (it is not merged with detected defaults).
 Nothing outside .sdlc/, docs dirs from config, .gitignore and the managed CLAUDE.md / AGENTS.md block is touched.
 Exit code: 0 ok, 1 invalid config, 2 usage or refusal.
 """
@@ -67,7 +68,7 @@ def build_defaults(facts):
         tickets["jira"] = {"site": None, "default_project": prefixes[0]}
     cfg["tickets"] = tickets
 
-    cfg["docs"] = {"local": {"root": "docs", "plans": "docs/plans", "decisions": "docs/decisions"},
+    cfg["docs"] = {"local": {"root": "docs", "plans": "docs/plans", "plans_in_git": True, "decisions": "docs/decisions"},
                    "read": ["docs/**"], "write": ["docs/**"], "confluence": {"enabled": False}}
 
     builds = facts["builds"]
@@ -207,8 +208,13 @@ def plan_changes(project, cfg, answers, facts, section, force):
 
     gi = os.path.join(project, ".gitignore")
     old_gi = read_text(gi)
+    new_gi = old_gi or ""
     if old_gi is None or ".sdlc/config.local.yaml" not in old_gi.split() and ".sdlc/" not in old_gi.split():
-        new_gi = (old_gi.rstrip("\n") + "\n" if old_gi else "") + ".sdlc/config.local.yaml\n"
+        new_gi = (new_gi.rstrip("\n") + "\n" if new_gi else "") + ".sdlc/config.local.yaml\n"
+    local_docs = cfg.get("docs", {}).get("local", {})
+    if local_docs.get("plans") and (not section or section == "docs"):
+        new_gi = set_plans_ignored(new_gi, local_docs["plans"], local_docs.get("plans_in_git", True) is False)
+    if new_gi != (old_gi or ""):
         changes.append({"path": gi, "content": new_gi, "action": "update" if old_gi is not None else "create"})
 
     for fname in instruction_files(cfg.get("host", "claude")):
@@ -221,9 +227,33 @@ def plan_changes(project, cfg, answers, facts, section, force):
     if not section or section == "docs":
         for key in ("root", "plans", "decisions"):
             d = cfg.get("docs", {}).get("local", {}).get(key)
+            if key == "plans" and cfg.get("docs", {}).get("local", {}).get("plans_in_git") is False:
+                continue  # an ignored folder needs no .gitkeep; runs create it
             if d and not os.path.isdir(os.path.join(project, d)):
                 changes.append({"path": os.path.join(project, d, ".gitkeep"), "content": "", "action": "create"})
     return changes, notes, cfg
+
+
+PLANS_MARK = "# sdlc run folders (docs.local.plans_in_git: false)"
+
+
+def set_plans_ignored(text, plans, ignored):
+    """Add or remove the .gitignore entry for the plans dir. Only the entry this tool wrote (marker plus entry) is removed."""
+    entry = plans.strip("/") + "/"
+    lines = text.split("\n")
+    present = any(l.strip().rstrip("/") == entry.rstrip("/") for l in lines)
+    if ignored:
+        if present:
+            return text
+        return (text.rstrip("\n") + "\n" if text.strip() else "") + PLANS_MARK + "\n" + entry + "\n"
+    out, i = [], 0
+    while i < len(lines):
+        if lines[i] == PLANS_MARK and i + 1 < len(lines) and lines[i + 1].strip().rstrip("/") == entry.rstrip("/"):
+            i += 2
+            continue
+        out.append(lines[i])
+        i += 1
+    return "\n".join(out)
 
 
 def apply(changes):
@@ -260,6 +290,8 @@ def main(argv=None):
     facts = detect_mod.detect(project)
     overrides = {k: v for k, v in answers.items() if not k.startswith("_")}
     cfg = sdlclib.deep_merge(build_defaults(facts), overrides)
+    if "deploy" in overrides:
+        cfg["deploy"] = overrides["deploy"]  # the interview answers the whole block: no leftovers from detected defaults
     if cfg.get("deploy", {}).get("provider") == "none":
         cfg["deploy"] = {"provider": "none"}  # no leftover keys from detected defaults
 

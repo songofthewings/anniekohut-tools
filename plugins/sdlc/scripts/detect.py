@@ -191,8 +191,55 @@ def detect(project):
         "docs_dir": os.path.isdir(os.path.join(project, "docs")),
         "github_workflows": sorted(os.listdir(os.path.join(project, ".github", "workflows")))
         if os.path.isdir(os.path.join(project, ".github", "workflows")) else [],
+        "workflow_details": [w for w in (workflow_info(os.path.join(project, ".github", "workflows", f)) for f in
+                                         (sorted(os.listdir(os.path.join(project, ".github", "workflows")))
+                                          if os.path.isdir(os.path.join(project, ".github", "workflows")) else []))
+                             if w],
         "existing_config": os.path.exists(os.path.join(project, ".sdlc", "config.yaml")),
     }
+
+
+def workflow_info(path):
+    """Light, regex-based facts about a GitHub Actions workflow file (no YAML parser): dispatch inputs, jobs, triggers."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+    except OSError:
+        return None
+    info = {"file": os.path.basename(path), "name": None, "dispatch": False, "push": False, "inputs": [], "jobs": []}
+    section = sub_section = None
+    for line in lines:
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip())
+        text = line.strip()
+        if indent == 0:
+            m = re.match(r"^name:\s*['\"]?(.+?)['\"]?\s*$", text)
+            if m:
+                info["name"] = m.group(1)
+            section = re.match(r"^(['\"]?on['\"]?|jobs):", text)
+            section = section.group(1).strip("'\"") if section else None
+            sub_section = None
+            if section == "on":
+                rest = text.split(":", 1)[1]
+                info["dispatch"] |= "workflow_dispatch" in rest
+                info["push"] |= bool(re.search(r"\bpush\b", rest))
+            continue
+        if section == "on":
+            if indent <= 2:
+                key = text.split(":")[0].lstrip("- ").strip()
+                sub_section = key
+                info["dispatch"] |= key == "workflow_dispatch"
+                info["push"] |= key == "push"
+            if sub_section == "workflow_dispatch" and text == "inputs:":
+                inputs_indent = indent
+                info["_inputs_indent"] = inputs_indent
+            elif sub_section == "workflow_dispatch" and "_inputs_indent" in info and indent == info["_inputs_indent"] + 2 and text.endswith(":"):
+                info["inputs"].append(text[:-1])
+        elif section == "jobs" and indent == 2 and re.match(r"^[\w-]+:\s*$", text):
+            info["jobs"].append(text[:-1])
+    info.pop("_inputs_indent", None)
+    return info
 
 
 def main(argv=None):

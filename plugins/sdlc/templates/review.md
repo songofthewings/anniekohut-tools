@@ -15,7 +15,7 @@ Scope: {scope} · Languages: {languages} · Build and lint: {tool_results}
 - Evidence: <what was observed, or the failing command output>
 - Suggested fix: <concrete change>
 - Verification: confirmed | downgraded | dropped (adversarial pass)
-- Decision: fix | accept | ticket | dismiss
+- Decision: fix | accept | pr-comment | ticket | dismiss
 
 ## Decisions (G2)
 

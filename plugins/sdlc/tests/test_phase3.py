@@ -133,6 +133,12 @@ class BranchTests(unittest.TestCase):
         self.assertEqual(branch.render("{type}/{key}-{slug}", "fix", "#34", "Null pointer"), "fix/34-null-pointer")
         self.assertEqual(branch.render("{key}-{slug}", "feat", "ABC-1", ""), "ABC-1-change")
 
+    def test_ticket_number_only_pattern(self):
+        self.assertEqual(branch.render("{key}", "feat", "DB-123", "Anything here"), "DB-123")
+        self.assertEqual(branch.render("{key}", "fix", "#34", "x"), "34")
+        with self.assertRaises(ValueError):
+            branch.render("{type}/{slug}", "feat", "DB-123", "x")
+
     def test_invalid(self):
         with self.assertRaises(ValueError):
             branch.render("{type}-{slug}", "feat", "A-1", "x")

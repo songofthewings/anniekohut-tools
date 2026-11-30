@@ -2,11 +2,16 @@
 """Backend for `/sdlc:doctor`: preflight tools plus config validation.
 
 Usage: python3 -I doctor.py [--project DIR] [--json] [--skip-tools]
+
+Tool checks come in two parts. Without a config, only the base tools (python3, git, gh, jq). With a config, also what the
+configured flow needs: build, test and lint programs (and the pytest or ruff module), language runtimes, review tools,
+gh login and write access to the origin repo, and the Atlassian connector when Jira or Confluence is used.
 Exit code: 0 = ok or warnings only, 1 = at least one error.
 """
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -76,42 +81,195 @@ def check_project(project):
         if ".sdlc/config.local.yaml" not in text and ".sdlc/" not in text:
             findings.append({"level": "warn", "where": ".gitignore",
                              "message": "config.local.yaml is not git-ignored"})
-    findings += check_build_tool(project, config)
+    findings += check_command_tools(project, config)
     if not any(f["level"] == "error" for f in findings):
         findings.append({"level": "ok", "where": ".sdlc/config.yaml", "message": "valid"})
     return findings
 
 
-def check_build_tool(project, config):
-    """Warn when the executable behind build.commands.build cannot be found (PATH, wrapper, or tools: in local config)."""
-    cmd = ((config.get("build") or {}).get("commands") or {}).get("build")
-    if not cmd or not cmd.split():
-        return []
-    first = cmd.split()[0]
-    local = {}
+FIX_HINTS = {
+    "mvn": "brew install maven (or give the location in /sdlc:init --section build)",
+    "java": "brew install openjdk",
+    "pytest": "python3 -m pip install pytest",
+    "ruff": "python3 -m pip install ruff",
+    "php": "brew install php",
+    "composer": "brew install composer",
+    "phpcs": "composer global require squizlabs/php_codesniffer",
+    "checkstyle": "brew install checkstyle",
+    "gh": "brew install gh",
+}
+
+
+def local_tools(project):
     lp = os.path.join(project, ".sdlc", "config.local.yaml")
     if os.path.isfile(lp):
         try:
-            local = (sdlclib.load_file(lp) or {}).get("tools") or {}
+            return (sdlclib.load_file(lp) or {}).get("tools") or {}
         except (sdlclib.YamlError, OSError):
             pass
-    base = os.path.basename(first)
-    override = local.get(base) or local.get(first)
-    if override:
-        if os.path.isfile(os.path.expanduser(override)) and os.access(os.path.expanduser(override), os.X_OK):
-            return [{"level": "ok", "where": "tools.%s" % base, "message": "local path %s" % override}]
-        return [{"level": "warn", "where": "tools.%s" % base,
-                 "message": "path %s in config.local.yaml is not an executable file" % override,
-                 "fix": "run /sdlc:init --section build"}]
-    if first.startswith("./") or os.path.isabs(first):
-        found = os.access(os.path.join(project, first), os.X_OK)
-    else:
-        found = bool(shutil.which(first))
-    if found:
-        return []
-    return [{"level": "warn", "where": "build.commands.build",
-             "message": "'%s' is not on PATH and no local path is configured: verify (step 6) will stop" % first,
-             "fix": "run /sdlc:init --section build and give the %s location" % base}]
+    return {}
+
+
+def check_command_tools(project, config):
+    """Warn when the program behind build, test or lint commands cannot be found.
+
+    Looks at the first word of each command (PATH, wrapper such as ./mvnw, or tools: in config.local.yaml) and at
+    the module for `python3 -m <module>` commands, so a missing pytest is found before verify (step 6) stops.
+    """
+    cmds = (config.get("build") or {}).get("commands") or {}
+    local = local_tools(project)
+    out, seen = [], set()
+    for name in ("build", "test", "lint"):
+        cmd = cmds.get(name)
+        words = cmd.split() if cmd else []
+        if not words:
+            continue
+        first = words[0]
+        base = os.path.basename(first)
+        where = "build.commands.%s" % name
+        if base.startswith("python") and len(words) > 2 and words[1] == "-m":
+            mod = words[2]
+            if ("module", mod) in seen:
+                continue
+            seen.add(("module", mod))
+            if not shutil.which(first):
+                out.append({"level": "warn", "where": where, "message": "'%s' is not on PATH" % first,
+                            "fix": "brew install python"})
+            elif run([first, "-m", mod, "--version"])[0] != 0 and run([first, "-c", "import " + mod])[0] != 0:
+                out.append({"level": "warn", "where": where,
+                            "message": "Python module '%s' is not installed for %s: %s will stop" % (mod, first, "verify (step 6)" if name != "lint" else "lint"),
+                            "fix": FIX_HINTS.get(mod, "python3 -m pip install %s" % mod)})
+            else:
+                out.append({"level": "ok", "where": "python module %s" % mod, "message": "installed for %s" % first})
+            continue
+        if base in seen:
+            continue
+        seen.add(base)
+        override = local.get(base) or local.get(first)
+        if override:
+            if os.path.isfile(os.path.expanduser(override)) and os.access(os.path.expanduser(override), os.X_OK):
+                out.append({"level": "ok", "where": "tools.%s" % base, "message": "local path %s" % override})
+            else:
+                out.append({"level": "warn", "where": "tools.%s" % base,
+                            "message": "path %s in config.local.yaml is not an executable file" % override,
+                            "fix": "run /sdlc:init --section build"})
+            continue
+        if first.startswith("./") or os.path.isabs(first):
+            found = os.access(os.path.join(project, first), os.X_OK)
+        else:
+            found = bool(shutil.which(first))
+        if not found:
+            out.append({"level": "warn", "where": where,
+                        "message": "'%s' is not on PATH and no local path is configured: %s will stop" % (first, "verify (step 6)" if name != "lint" else "lint"),
+                        "fix": FIX_HINTS.get(base, "run /sdlc:init --section build and give the %s location" % base)})
+    return out
+
+
+def mcp_list():
+    """Output of `claude mcp list`, or None when the claude CLI cannot be run."""
+    if not shutil.which("claude"):
+        return None
+    code, text = run(["claude", "mcp", "list"])
+    return text if code == 0 else None
+
+
+def origin_slug(project):
+    code, url = run(["git", "-C", project, "remote", "get-url", "origin"])
+    if code != 0:
+        return None, None
+    m = re.search(r"github[^:/]*[:/]([^/:]+/[^/]+?)(?:\.git)?/?$", url)
+    return url, (m.group(1) if m else None)
+
+
+def check_environment(project, config):
+    """Tools and connectors the configured flow needs: gh, language tools, review tools, Atlassian connector."""
+    out = []
+
+    def add(level, where, msg, fix=None):
+        item = {"level": level, "where": where, "message": msg}
+        if fix:
+            item["fix"] = fix
+        out.append(item)
+
+    tickets = config.get("tickets") or {}
+    deploy = config.get("deploy") or {}
+    docs = config.get("docs") or {}
+    url, slug = origin_slug(project)
+    reasons = []
+    if "github" in (tickets.get("trackers") or []):
+        reasons.append("GitHub Issues")
+    if deploy.get("provider") == "github-actions":
+        reasons.append("GitHub Actions deploy")
+    if slug:
+        reasons.append("pull requests on the GitHub remote")
+    if reasons:
+        if not shutil.which("gh"):
+            add("warn", "gh", "gh is needed for %s but is not installed" % ", ".join(reasons), FIX_HINTS["gh"])
+        elif run(["gh", "auth", "status"])[0] != 0:
+            add("warn", "gh", "gh is installed but not logged in (needed for %s)" % ", ".join(reasons), "gh auth login")
+        else:
+            if slug:
+                code, who = run(["gh", "api", "user", "-q", ".login"])
+                code2, perm = run(["gh", "repo", "view", slug, "--json", "viewerPermission", "-q", ".viewerPermission"])
+                perm = perm.strip()
+                if code2 != 0:
+                    add("warn", "gh.repo", "gh cannot read %s (wrong account or no access)" % slug, "gh auth login")
+                elif perm not in ("WRITE", "MAINTAIN", "ADMIN"):
+                    add("warn", "gh.repo", "gh account %s has %s access on %s: opening PRs, comments and deploys will fail"
+                        % (who.strip() or "?", perm or "no", slug), "gh auth switch (or gh auth login as the repo owner)")
+                else:
+                    add("ok", "gh.repo", "%s can write to %s" % (who.strip() or "gh account", slug))
+
+    langs = (config.get("project") or {}).get("languages") or []
+    needs = {"python": ["python3"], "java": ["java"], "php": ["php"]}
+    for lang in langs:
+        for exe in needs.get(lang, []):
+            if exe == "java":
+                found = bool(shutil.which("java")) and run(["java", "-version"])[0] == 0
+            else:
+                found = bool(shutil.which(exe))
+            if found:
+                add("ok", exe, "found (%s project)" % lang)
+            else:
+                add("warn", exe, "%s is not installed or not working (project language: %s)" % (exe, lang), FIX_HINTS.get(exe, "brew install " + exe))
+    if "php" in langs and not shutil.which("composer"):
+        add("warn", "composer", "composer not found (project language: php)", FIX_HINTS["composer"])
+
+    local = local_tools(project)
+    review_tools = (config.get("review") or {}).get("tools") or {}
+    done = set()
+    for lang, tools in review_tools.items():
+        for tool in tools or []:
+            exe = tool.split()[0]
+            if exe in done:
+                continue
+            done.add(exe)
+            if shutil.which(exe) or local.get(exe):
+                add("ok", "review.tools.%s" % lang, "%s found" % exe)
+            else:
+                add("warn", "review.tools.%s" % lang, "%s is not installed: the review step will skip it" % exe, FIX_HINTS.get(exe))
+
+    wants = []
+    if "jira" in (tickets.get("trackers") or []):
+        wants.append("Jira")
+    if (docs.get("confluence") or {}).get("enabled"):
+        wants.append("Confluence")
+    if wants:
+        listing = mcp_list()
+        what = " and ".join(wants)
+        if listing is None:
+            add("warn", "atlassian mcp", "cannot check the Atlassian connector (claude CLI not available here); %s needs it" % what,
+                "check /mcp inside Claude Code")
+        elif "atlassian" not in listing.lower():
+            add("warn", "atlassian mcp", "%s is configured but the Atlassian connector is not connected" % what,
+                "connect the Atlassian MCP server in /mcp (or: claude mcp add)")
+        else:
+            line = next((l for l in listing.splitlines() if "atlassian" in l.lower()), "")
+            if re.search(r"needs auth|✗|failed|error", line, re.I):
+                add("warn", "atlassian mcp", "connector found but not healthy: %s" % line.strip(), "re-authenticate in /mcp")
+            else:
+                add("ok", "atlassian mcp", "connector found (%s)" % what)
+    return out
 
 
 def main(argv=None):
@@ -135,6 +293,13 @@ def main(argv=None):
             results.append({"level": "warn", "where": "codex", "message": "host is %s but codex is not installed" % host,
                             "fix": "npm install -g @openai/codex"})
     results += check_project(project)
+    if not args.skip_tools:
+        try:
+            config = sdlclib.load_file(os.path.join(project, ".sdlc", "config.yaml"))
+        except (sdlclib.YamlError, OSError):
+            config = None
+        if isinstance(config, dict):
+            results += check_environment(project, config)
     errors = sum(1 for r in results if r["level"] == "error")
     if args.json:
         json.dump({"ok": errors == 0, "results": results}, sys.stdout, indent=2)

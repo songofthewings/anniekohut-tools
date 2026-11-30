@@ -44,6 +44,7 @@
           "properties": {
             "root": { "type": "string" },
             "plans": { "type": "string" },
+            "plans_in_git": { "type": "boolean" },
             "decisions": { "type": "string" }
           }
         },

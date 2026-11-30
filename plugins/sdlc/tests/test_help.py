@@ -1,0 +1,45 @@
+"""/sdlc:help must list every skill and every flag a skill declares. Run: python3 -I plugins/sdlc/tests/test_help.py"""
+import os
+import re
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SKILLS = os.path.join(ROOT, "skills")
+
+
+def read(path):
+    with open(path, encoding="utf-8") as fh:
+        return fh.read()
+
+
+class HelpTests(unittest.TestCase):
+    def setUp(self):
+        self.help = read(os.path.join(SKILLS, "help", "SKILL.md"))
+
+    def test_every_skill_is_listed_with_an_example(self):
+        for name in sorted(os.listdir(SKILLS)):
+            self.assertIn("`/sdlc:%s`" % name, self.help, name)
+            self.assertRegex(self.help, r"`/sdlc:%s[ `]" % name, "no example for " + name)
+
+    def test_every_declared_flag_is_listed(self):
+        for name in sorted(os.listdir(SKILLS)):
+            text = read(os.path.join(SKILLS, name, "SKILL.md"))
+            m = re.search(r'^argument-hint: "(.*)"$', text, re.M)
+            for flag in re.findall(r"--[a-z-]+", m.group(1) if m else ""):
+                self.assertIn(flag, self.help, "%s: %s" % (name, flag))
+
+    def test_every_step_script_name_in_flow(self):
+        for n in range(1, 14):
+            self.assertRegex(self.help, r"\| %d \|" % n)
+
+    def test_range_examples(self):
+        for example in ("--from 8 --to 11", "--from 6 --to 8", "--from 9 --to 10", "--skip 9,10"):
+            self.assertIn(example, self.help)
+
+    def test_frontmatter(self):
+        self.assertTrue(self.help.startswith("---\nname: help\n"))
+        self.assertIn("allowed-tools: Read", self.help)
+
+
+if __name__ == "__main__":
+    unittest.main()
