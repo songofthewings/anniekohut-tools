@@ -81,10 +81,27 @@ def check_project(project):
         if ".sdlc/config.local.yaml" not in text and ".sdlc/" not in text:
             findings.append({"level": "warn", "where": ".gitignore",
                              "message": "config.local.yaml is not git-ignored"})
+    findings += check_extensions(project, config)
     findings += check_command_tools(project, config)
     if not any(f["level"] == "error" for f in findings):
         findings.append({"level": "ok", "where": ".sdlc/config.yaml", "message": "valid"})
     return findings
+
+
+def check_extensions(project, config):
+    """Roster references that do not resolve, and what the guard hooks will do. Needs the file system."""
+    import roster
+    out = []
+    ext = config.get("extensions") or {}
+    if ext.get("triggers") or ext.get("step_hooks") or (config.get("review") or {}).get("extra_reviewers"):
+        out += roster.check_refs(config, roster.build_roster(project, config))
+    gates = config.get("gates") or {}
+    if gates.get("guard") or gates.get("docs_guard"):
+        on = [n for n, k in (("gate guard", "guard"), ("docs write guard", "docs_guard")) if gates.get(k)]
+        out.append({"level": "ok", "where": "gates", "message": "%s on while a run is active (hooks ship with the plugin; SDLC_GUARD=off switches them off)" % " and ".join(on)})
+    if gates.get("docs_guard") and config.get("docs", {}).get("write") is None:
+        out.append({"level": "warn", "where": "docs.write", "message": "docs_guard is on but docs.write is not set: nothing is enforced"})
+    return out
 
 
 FIX_HINTS = {

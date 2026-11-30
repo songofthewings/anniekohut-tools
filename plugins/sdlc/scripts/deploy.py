@@ -3,7 +3,9 @@
 
   plan    --project DIR [--env E]                 provider, workflow, environment, inputs, and the command that would run
   trigger --project DIR --run RUN --env E --ref BRANCH [--dry-run]   needs gate G4 = deploy
-  locate  --project DIR --ref BRANCH --sha SHA [--workflow W]        find the workflow run for this branch and commit
+  locate  --project DIR --ref BRANCH --sha SHA [--workflow W] [--run RUN]
+                                                                     find the workflow run for this branch and commit;
+                                                                     with --run it saves the id as deploy_run_id in state.json
   watch   --run-id ID [--timeout-min N] [--interval SEC] [--repo R]  poll until the run finishes or times out
   report  --run-id ID [--job-pattern REGEX] [--repo R]               per-job result; auto-test jobs listed separately
 
@@ -22,6 +24,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import cfg  # noqa: E402
 import shiplib  # noqa: E402
+import state  # noqa: E402
 
 
 def deploy_cfg(project):
@@ -141,11 +144,16 @@ def main(argv=None):
             out = trigger(a.project, a.run, a.env or deploy_cfg(a.project).get("default_env"), a.ref, a.dry_run)
         elif a.command == "locate":
             out = locate(a.project, a.ref, a.sha, a.workflow, a.repo)
+            if a.run and out["found"]:
+                st = state.load(a.run)
+                st["deploy_run_id"] = str(out["run"]["databaseId"])
+                state.save(a.run, st)
+                out["saved_to_state"] = True
         elif a.command == "watch":
             out = watch(a.run_id, a.timeout_min, a.interval, a.repo)
         else:
             out = report(a.run_id, a.job_pattern, a.repo)
-    except (shiplib.ShipError, OSError, FileNotFoundError) as exc:
+    except (shiplib.ShipError, OSError, FileNotFoundError, state.StateError) as exc:
         shiplib.emit({"error": str(exc)})
         return 1
     shiplib.emit(out)

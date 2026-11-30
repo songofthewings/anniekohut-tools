@@ -29,6 +29,11 @@ You are the driver. You run in the main session because gates need the user, and
   ```
   If the ticket key does not match `tickets.prefixes` (or `#N` for GitHub), warn and ask whether to continue.
 - Save the original request text into `<run>/request.md` (ticket body or the user's words), so later steps and later sessions can read it.
+- Build the roster for the run, also when resuming (agents may have been added since):
+  ```
+  python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/roster.py" build --project "$PWD" --run <run>
+  ```
+  It writes `<run>/roster.json` (core agents plus the custom agents and skills found in the project, the user's `~/.claude` and installed plugins; with `extensions.roster: manual` only the ones the config names). Tell the user in one line which custom agents are available and which triggers exist. If `problems` is not empty (an agent named in the config is missing), say which and ask whether to continue without it or stop so they can fix the config (`/sdlc:init --section extensions`).
 
 ## 2. The loop
 
@@ -36,8 +41,8 @@ Repeat:
 
 1. `python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/state.py" next --run <run>`
 2. By `action`:
-   - `step`: run the step (below). Mark it `running` before, and the step skill marks it `done` at the end. If it fails, mark it `failed` with a note and stop.
-   - `gate`: ask the gate following `gates.md` (all six gates G1 to G6 are active; step 6 asks the user itself when it runs out of attempts). Record the decision, then act on it. Every gate question follows the "Asking" rules in `gates.md`: a short summary and the absolute path of the file with the details. For G1 take the summary from the `## Summary` block of `plan.md` (what, approach, tasks, risks) and end the question with "Full plan: <absolute path of plan.md>". G1: `approve` continues, `adjust` reruns the step with the user's note, `stop` ends the session with a one-paragraph status and the resume command. G2: first run the triage (it prints the absolute path of `review.md` and a table of the findings before it asks anything; if it did not, print them yourself) (`Skill(skill: "sdlc:review", args: "<run> --triage")`), then ask G2: `done` continues, `loop-to-plan` runs `state.py revise-plan --run <run>` and goes back to step 4, `stop` ends the session. Offer `loop-to-plan` as the recommended option when a fix changes the design. G3 (after step 8, which shows the files and the message): `commit-for-me` runs `Skill(skill: "sdlc:commit", args: "<run> --execute")`, `user-commits` shows the commands, waits for the user and records the commits, `stop` ends the session. G4 (after step 9): ask `deploy` or `no` and, for `deploy`, which environment; `no` marks step 10 skipped with the note "deploy declined". Then run step 10 with `Skill(skill: "sdlc:deploy", args: "<run> --watch")`. G5 (after step 11): `create-pr` runs `Skill(skill: "sdlc:pr", args: "<run> --execute")`; `no` continues without a PR. G6 (after step 12): `proceed` or `no` both continue to step 13; `no` records that the guide was declined. The commit, deploy and PR gates always ask; the scripts also refuse the outward action when the gate is not recorded.
+   - `step`: run the step (below), with its step hooks (section "Step hooks"). Mark it `running` before, and the step skill marks it `done` at the end. If it fails, mark it `failed` with a note and stop.
+   - `gate`: ask the gate following `gates.md` (all six gates G1 to G6 are active; step 6 asks the user itself when it runs out of attempts). Record the decision, then act on it. Every gate follows the "Asking" rules in `gates.md`: first print the details as a formatted markdown block in the chat, then ask a short question (at most three short lines, no markdown) that ends with the absolute path of the file with the details. For G1 the chat block is the `## Summary` block of `plan.md` (what, approach, tasks, risks) and the question's last line is "Full plan: <absolute path of plan.md>". G1: `approve` continues, `adjust` reruns the step with the user's note, `stop` ends the session with a one-paragraph status and the resume command. G2: first run the triage (it prints the absolute path of `review.md` and a table of the findings before it asks anything; if it did not, print them yourself) (`Skill(skill: "sdlc:review", args: "<run> --triage")`), then ask G2: `done` continues, `loop-to-plan` runs `state.py revise-plan --run <run>` and goes back to step 4, `stop` ends the session. Offer `loop-to-plan` as the recommended option when a fix changes the design. G3 (after step 8, which shows the files and the message): `commit-for-me` runs `Skill(skill: "sdlc:commit", args: "<run> --execute")`, `user-commits` shows the commands, waits for the user and records the commits, `stop` ends the session. G4 (after step 9): ask `deploy` or `no` and, for `deploy`, which environment; `no` marks step 10 skipped with the note "deploy declined". Then run step 10 with `Skill(skill: "sdlc:deploy", args: "<run> --watch")`. G5 (after step 11): the options come from the `options` list that step 11 recorded in `pr.md`. With no open PR for the branch they are `create-pr`, `no`, `stop`. When the branch already has an open PR #N they are `update-pr` and, only if it is possible, `new-branch-pr`, then `stop`: print the existing PR (number, title, link) and what the new commits are as a short block, then ask "PR #N already exists for this branch. How should this change reach review?" with `update-pr` worded as "Keep PR #N: add the new commits and update its title and description (Recommended)" and `new-branch-pr` as "Create a new branch with the new commits and open a PR from it into <PR branch>". Never offer `create-pr` when a PR exists. `create-pr`, `update-pr` and `new-branch-pr` all run `Skill(skill: "sdlc:pr", args: "<run> --execute")`; `no` continues without a PR. G6 (after step 12): `proceed` or `no` both continue to step 13; `no` records that the guide was declined. The commit, deploy and PR gates always ask; the scripts also refuse the outward action when the gate is not recorded.
    - `done`: print the closing summary (below) and finish.
    - `stopped` / `failed`: report why and what the user can do.
 
@@ -60,6 +65,26 @@ Repeat:
 | 13 | `sdlc:report` | Always. Writes `report.md` and lists open items. |
 
 Invoke a step with the Skill tool, passing the run folder as the argument, for example `Skill(skill: "sdlc:analyze", args: "<run>")`. If the Skill tool is not available, read the step's `SKILL.md` and follow it yourself.
+
+## Step hooks
+
+`extensions.step_hooks` lets the project run something before or after a step: keys `before_N` and `after_N`, N from 1 to 13. Before running step N (when its status is `pending`, not when resuming a `running` one), ask for the hooks and run them in order:
+
+```
+python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/roster.py" hooks --project "$PWD" --step <N> --when before
+```
+
+Do the same with `--when after` once the step is `done`. For every hook in the output:
+- `type: run`: run `command` with the Bash tool from the project root (the user's permission prompt applies). Show the command before you run it.
+- `type: agent`: spawn it with `invoke.subagent_type`; the brief is the absolute path of the run folder and `plan.md`, the step number and whether it runs before or after, never the chat history.
+- `type: skill`: call `Skill(skill: <invoke.skill>, args: "<run>")`.
+- `type: missing`: report it, and ask whether to continue without it or stop.
+
+A hook that fails (non-zero exit, a failed agent) stops the run for the user: say what failed and offer to retry, to continue without it, or to stop. Hooks never replace gates and never approve one. Note each hook that ran in the step's `note` (`state.py step ... --note "hooks: before 1, after 1"`) so the report can list them. Steps that are skipped or outside the range run no hooks.
+
+## Guard hooks
+
+If the config has `gates.guard` or `gates.docs_guard`, the plugin's hooks block `git commit`, `git push`, `gh pr create`, `gh workflow run`, documentation writes outside `docs.write` and Confluence writes outside the configured subtree while this run is active. A block is not an error in the run: read the reason, ask the gate the reason names or choose a permitted path, and carry on. Do not try another command to get around a block, and do not write to `state.json` yourself to satisfy it. The step scripts (`commit.py`, `pr.py`, `deploy.py`) perform these actions after the gate and are not affected.
 
 ## 3. Autonomy
 

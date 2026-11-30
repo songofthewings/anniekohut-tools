@@ -374,6 +374,10 @@ def check_config(config, project_dir=None):
             if jp and info.get("jobs") and not any(re.search(jp, j) for j in info["jobs"]):
                 add("warn", "deploy.auto_tests.job_pattern", "no job in %s matches '%s' (jobs: %s)" % (d["workflow"], jp, ", ".join(info["jobs"])))
 
+    import roster as _roster
+    for level, where, msg in _roster.check_hook_keys(config):
+        add(level, where, msg)
+
     b = config.get("build", {})
     cmds = b.get("commands", {})
     if "build" in config:

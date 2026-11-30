@@ -48,16 +48,16 @@ GATE_DECISIONS = {
     "G2": {"done", "loop-to-plan", "stop"},
     "G3": {"commit-for-me", "user-commits", "stop"},
     "G4": {"deploy", "no", "stop"},
-    "G5": {"create-pr", "no", "stop"},
+    "G5": {"create-pr", "update-pr", "new-branch-pr", "no", "stop"},
     "G6": {"proceed", "no", "stop"},
 }
 # a decision that lets the flow continue past the gate
 PASSING = {"G1": {"approve"}, "G2": {"done"}, "G3": {"commit-for-me", "user-commits"},
-           "G4": {"deploy", "no"}, "G5": {"create-pr", "no"}, "G6": {"proceed", "no"}}
+           "G4": {"deploy", "no"}, "G5": {"create-pr", "update-pr", "new-branch-pr", "no"}, "G6": {"proceed", "no"}}
 STATUSES = {"pending", "running", "done", "skipped", "failed"}
 SETTABLE = {"size", "branch", "pr_url", "deploy_run_id", "title", "base_sha"}
 SIZES = {"S", "M", "L", "XL"}
-LIST_FIELDS = {"commits"}
+LIST_FIELDS = {"commits", "confluence_pages"}
 
 
 class StateError(Exception):
@@ -283,7 +283,7 @@ def main(argv=None):
                     need("field", "value")
                     if a.field not in LIST_FIELDS:
                         raise StateError("cannot append to %r" % a.field)
-                    st[a.field].append(a.value)
+                    st.setdefault(a.field, []).append(a.value)
                 elif a.command == "attempt":
                     st["verify_attempts"] = 0 if a.reset else st.get("verify_attempts", 0) + 1
                 elif a.command == "resume":

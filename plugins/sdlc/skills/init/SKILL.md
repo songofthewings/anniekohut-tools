@@ -1,7 +1,7 @@
 ---
 name: init
 description: Configure the SDLC framework for the current project. An interview wizard that detects languages, build tool, ticket prefixes and commit style, proposes defaults, and writes .sdlc/config.yaml, templates and a small managed CLAUDE.md block after showing a diff. Use once per project, or with --section to redo one part.
-argument-hint: "[--section identity|tracker|docs|build|deploy|conventions]"
+argument-hint: "[--section identity|tracker|docs|build|deploy|conventions|review|autotests|extensions|autonomy] [--force]"
 allowed-tools: Bash(python3 -I *), Bash(git *), Bash(gh *), Bash(jq *), Read, AskUserQuestion
 ---
 
@@ -14,7 +14,7 @@ Rules:
 - Put the recommended option first and mark it "(Recommended)".
 - Change nothing outside `.sdlc/`, the docs directories named in the config, `.gitignore` and the managed block in `CLAUDE.md` (and `AGENTS.md` for Codex), and only after the user has seen the diff.
 - Secrets never go in the config. Machine-specific values (a local tool path such as the Maven location) go under `_local.tools` in the answers, which writes `.sdlc/config.local.yaml`.
-- If `$ARGUMENTS` contains `--section NAME`, run only the matching step below and pass `--section NAME` to the script. Mapping: identity=step 1, tracker=step 2, docs=step 3, build=step 4, conventions=step 6, deploy=step 5.
+- If `$ARGUMENTS` contains `--section NAME`, run only the matching step below and pass `--section NAME` to the script. Mapping: identity=step 1, tracker=step 2, docs=step 3, build=step 4, conventions=step 6, deploy=step 5, review=step 7, autotests=step 8, extensions=step 9, autonomy=step 10.
 
 ## Step 0. Preflight
 
@@ -76,7 +76,7 @@ Then ask about the plans directory (`docs.local.plans`, the run folders with req
 Offer to switch later with `/sdlc:init --section docs`; switching back removes only the entry this tool added.
 
 Answers keys: `docs.local` (including `docs.local.plans_in_git`), `docs.read`, `docs.write`, `docs.confluence`.
-`docs.write` is the allowlist the docs write guard hook will enforce in a later phase, so keep it narrow.
+`docs.write` is the allowlist the docs write guard hook enforces during a run (documentation files outside it are blocked, code files are not), so keep it narrow. Add `README.md` or other doc paths here when runs should be allowed to edit them.
 
 ## Step 4. Build and test
 
@@ -145,13 +145,52 @@ If the user picks `ticket-prefix` and step 2 left no tracker or prefixes, ask fo
 
 If `pr_template` was detected (`.github/pull_request_template.md`), say it will be reused; otherwise the framework PR template is copied to `.sdlc/templates/pr.md`. Review and ticket templates are copied to `.sdlc/templates/`; existing files are never overwritten.
 
-## Not yet interactive
+## Step 7. Review
 
-Review (7), autotests (8), extensions (9) and autonomy (10) are not part of this version of the wizard. The script writes safe defaults: gates are `strict`; no extensions; autotests `none`. Tell the user these can be edited in `.sdlc/config.yaml` and that `/sdlc:doctor` validates the result.
+Detection gives the languages. For each language in `project.languages`, ask which style guide to use, options in this order: **bundled (Recommended)** (the framework's rule-ID checklist, which points to the official standard), `project:<path>` (the project's own file; ask for the path and check it exists), `external:<name>` (a vetted third-party skill or plugin; say it falls back to bundled when not installed).
+
+Then optional linters that run before the reviewers, from what is installed or configured: Java `checkstyle`, Python `ruff`, PHP `phpcs`. Offer the ones matching `build.commands.lint` first; "none" is allowed. Ask whether to keep the adversarial pass (`review.adversarial_pass`, default yes: a second agent tries to disprove each finding). Ask for extra reviewers: a roster agent that should review every diff, such as a security auditor. List the candidates from `roster.py discover` (only `project` and `user` agents and plugin agents; they are written as `<scope>:<name>`), or "none".
+
+Answers key: `review` (the whole block: `styleguides`, `tools`, `adversarial_pass`, `extra_reviewers`). The answer replaces the existing block, so send every key you want to keep.
+
+## Step 8. Autotests
+
+Ask where the automated tests of the deployed product live, options in this order: **none (Recommended when unsure)**, in this repository (`path:<dir>`, check that the directory exists), in another repository (`repo:<owner/name>`). Step 12 writes a guide for the autotest developer from this location; the framework only reads it. Ask whether access is read-only (default yes, keep it).
+
+Answers key: `autotests` (`location`, `read_only`).
+
+## Step 9. Extensions
+
+Find the custom agents and skills of the project, the user and installed plugins:
+
+```
+python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/roster.py" discover --project "$PWD"
+```
+
+Show them as a short table (reference, kind, one-line description); the core `sdlc:` agents are always there and need no setup. If none were found, say so, set `roster: auto` and skip the rest of this step.
+
+Ask:
+1. **Roster mode**: **auto (Recommended)** (every discovered agent and skill may be used by the planner, chosen by its description) or manual (only the core agents and the ones named in this config).
+2. **Triggers**, for each custom agent the user wants attached: which paths it owns (globs such as `**/migrations/**`; `**` crosses folders, `*` stays in one), and at which steps: **5 and 7 (Recommended)** (implementation and review), only 5, only 7, or other step numbers. A trigger agent is always preferred over a core agent for tasks that touch its paths. Suggest paths from the agent's description or file when it names some; never invent them.
+3. **Step hooks**, optional: something to run before or after a step. Offer examples ("run my `release-notes` skill after step 8", "run a script before step 5") and keys `before_N` / `after_N` for N from 1 to 13. Each entry is either a roster reference (`project:<name>`, `user:<name>`, `<plugin>:<name>`) or `run:<shell command>`. Warn that `run:` commands execute in the user's shell and are committed with the config, so reviewers of the config see them. Skip when the user has none.
+
+Answers key: `extensions` (`roster`, `triggers`, `step_hooks`; the whole block). `tickets` and `review.extra_reviewers` are other sections. Every reference must exist: validate with `roster.py check --project "$PWD"` after writing, and fix or drop unresolved ones.
+
+## Step 10. Autonomy
+
+Ask:
+1. **Gate mode**: **strict (Recommended)** (every gate asks) or relaxed (G1, G2 and G6 may be auto-approved for a run when the user passes `--yolo-gates`; G3, G4 and G5 always ask). Set `gates.mode`.
+2. **Gate guard hook**, **on (Recommended)**: while a run is active, a hook blocks `git commit`, `git push`, `gh pr create` and `gh workflow run` unless the matching gate is recorded as approved in `state.json`. It is a guard against accidents (it reads the command text); it does not replace the gates. Sets `gates.guard`.
+3. **Docs write guard hook**, **on (Recommended)**: while a run is active, a hook blocks writing documentation files (`.md`, `.mdx`, `.rst`, `.adoc`) outside `docs.write`, and Confluence writes outside `docs.confluence.parent_page_id` and the pages recorded for the run. Code files are never affected. Sets `gates.docs_guard`. If `docs.write` is empty, say that nothing is enforced.
+4. **Models**: ask only if the user wants to change them; defaults are planner `opus`, implementer `sonnet`, reviewer `sonnet`, verifier `opus` (`inherit` means the session model).
+
+Tell the user the hooks ship with the plugin and act only in projects whose config enables them, only while a run is active (not finished or stopped, and updated in the last 24 hours), and that setting `SDLC_GUARD=off` in the environment before starting Claude switches them off for that session.
+
+Answers keys: `gates` (`mode`, `disabled`, `guard`, `docs_guard`) and `models`; both replace their whole block.
 
 ## Tools the answers need
 
-The base check in step 0 knows nothing about the project. After the answers are collected and before writing, tell the user what the chosen setup will need, and check it once the config is written (step 11 runs the full doctor, which reads the config): `gh` logged in with write access to the origin repo (GitHub Issues, GitHub Actions deploy, or a GitHub remote for PRs), the language runtime and the test and lint programs (for Python, `pytest` and `ruff`; for Java, `java` and Maven; for PHP, `php` and `composer`), the review tools chosen, and the Atlassian connector when Jira or Confluence is used. Offer each `fix` command from the doctor output and run it only after approval; for the connector, point to `/mcp`.
+The base check in step 0 knows nothing about the project. After the answers are collected and before writing, tell the user what the chosen setup will need, and check it once the config is written (step 11 runs the full doctor, which reads the config): `gh` logged in with write access to the origin repo (GitHub Issues, GitHub Actions deploy, or a GitHub remote for PRs), the language runtime and the test and lint programs (for Python, `pytest` and `ruff`; for Java, `java` and Maven; for PHP, `php` and `composer`), the review tools chosen, every agent and skill the extensions name (`roster.py check`), and the Atlassian connector when Jira or Confluence is used. Offer each `fix` command from the doctor output and run it only after approval; for the connector, point to `/mcp`.
 
 ## Step 11. Write and verify
 

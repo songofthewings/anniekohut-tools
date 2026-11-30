@@ -26,7 +26,7 @@ If G4 is `no`, the driver marks step 10 skipped with the note "deploy declined".
 1. `state.py step --run <run> --step 10 --status running`.
 2. Make sure the commits are on the remote: `git status -sb` and `git rev-parse HEAD`. If the branch is not pushed or is behind, ask to push, then `pr.py push --project "$PWD" --run <run> --branch <branch>` (allowed by G4 = deploy).
 3. `deploy.py trigger --project "$PWD" --run <run> --env <env> --ref <branch>`. It refuses unless G4 is `deploy`.
-4. Find the run: `deploy.py locate --project "$PWD" --ref <branch> --sha <HEAD sha>`; if not found, wait a few seconds and retry up to 6 times. Save the id: `state.py set --run <run> deploy_run_id=<id>`. If it is never found, report that and stop; do not trigger again.
+4. Find the run: `deploy.py locate --project "$PWD" --run <run> --ref <branch> --sha <HEAD sha>` (with `--run` the script saves the id as `deploy_run_id` in `state.json` itself; check `saved_to_state` in the output); if not found, wait a few seconds and retry up to 6 times. If it is never found, report that and stop; do not trigger again.
 5. `deploy.py watch --run-id <id> --timeout-min <deploy.watch.timeout_min>`. For `custom` providers, poll `deploy.status_command` yourself on the same interval.
 6. `deploy.py report --run-id <id> --job-pattern <deploy.auto_tests.job_pattern>`; for tests in another repo, add `--repo <deploy.auto_tests.repo>` and report that run separately.
 7. Append the result to `<run>/deploy.md`: conclusion, per-job table, auto-test jobs separately, failing job names, the run URL.

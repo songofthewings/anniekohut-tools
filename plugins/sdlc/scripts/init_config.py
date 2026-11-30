@@ -11,8 +11,8 @@ Answers file: JSON, a partial config in the same shape as config.yaml, plus opti
   "_local":        mapping written to .sdlc/config.local.yaml (machine-specific values)
   "_commit_style": "ticket-prefix" | "conventional" | "plain" (overrides detection)
 
-Sections (for --section): identity, tracker, docs, build, deploy, conventions.
-A "deploy" answer replaces the whole deploy block (it is not merged with detected defaults).
+Sections (for --section): identity, tracker, docs, build, deploy, conventions, review, autotests, extensions, autonomy.
+An answer for deploy, review, autotests, extensions, gates or models replaces the whole block (it is not merged with detected defaults).
 Nothing outside .sdlc/, docs dirs from config, .gitignore and the managed CLAUDE.md / AGENTS.md block is touched.
 Exit code: 0 ok, 1 invalid config, 2 usage or refusal.
 """
@@ -34,7 +34,13 @@ SECTIONS = {
     "build": ["build"],
     "deploy": ["deploy"],
     "conventions": ["vcs"],
+    "review": ["review"],
+    "autotests": ["autotests"],
+    "extensions": ["extensions"],
+    "autonomy": ["gates", "models"],
 }
+# Blocks the interview answers completely: an answer replaces the detected defaults instead of merging into them.
+REPLACED_BLOCKS = ("deploy", "review", "autotests", "extensions", "gates", "models")
 BLOCK_BEGIN = "<!-- sdlc:begin (managed by /sdlc:init; edits are overwritten) -->"
 BLOCK_END = "<!-- sdlc:end -->"
 TEMPLATES_COPIED = ["review.md", "ticket.md"]
@@ -109,7 +115,7 @@ def build_defaults(facts):
         cfg["review"]["tools"] = tools
     cfg["autotests"] = {"location": "none", "read_only": True}
     cfg["extensions"] = {"roster": "auto"}
-    cfg["gates"] = {"mode": "strict", "disabled": []}
+    cfg["gates"] = {"mode": "strict", "disabled": [], "guard": True, "docs_guard": True}
     cfg["models"] = {"planner": "opus", "implementer": "sonnet", "reviewer": "sonnet", "verifier": "opus"}
     return cfg
 
@@ -290,8 +296,9 @@ def main(argv=None):
     facts = detect_mod.detect(project)
     overrides = {k: v for k, v in answers.items() if not k.startswith("_")}
     cfg = sdlclib.deep_merge(build_defaults(facts), overrides)
-    if "deploy" in overrides:
-        cfg["deploy"] = overrides["deploy"]  # the interview answers the whole block: no leftovers from detected defaults
+    for block in REPLACED_BLOCKS:
+        if block in overrides:
+            cfg[block] = overrides[block]  # the interview answers the whole block: no leftovers from detected defaults
     if cfg.get("deploy", {}).get("provider") == "none":
         cfg["deploy"] = {"provider": "none"}  # no leftover keys from detected defaults
 

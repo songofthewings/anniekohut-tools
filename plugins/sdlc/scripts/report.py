@@ -67,7 +67,10 @@ def render(run):
              "| # | Step | Status | Note |", "|---|---|---|---|"]
     for n in sorted(state.STEPS):
         s = steps[str(n)]
-        lines.append("| %d | %s | %s | %s |" % (n, state.STEPS[n][0], s["status"], s.get("note", "")))
+        status, note = s["status"], s.get("note", "")
+        if n == 13 and status in ("pending", "running"):
+            status, note = "done", "this report"  # the report is written before the step is marked done
+        lines.append("| %d | %s | %s | %s |" % (n, state.STEPS[n][0], status, note))
     lines += ["", "## Gates", "", "| Gate | Decision | When |", "|---|---|---|"]
     for g in sorted(st["gates"]):
         lines.append("| %s | %s | %s |" % (g, st["gates"][g].get("decision"), st["gates"][g].get("at", "")))

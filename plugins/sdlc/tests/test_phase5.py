@@ -67,6 +67,13 @@ def gate(run, g, decision):
     state.save(run, st)
 
 
+def fake_gh_log():
+    for d in os.environ["PATH"].split(os.pathsep):
+        if os.path.isfile(os.path.join(d, "gh")) and os.path.isfile(os.path.join(d, "calls.log")):
+            return os.path.join(d, "gh")
+    raise AssertionError("no fake gh")
+
+
 def fake_gh(script_body):
     """Put a fake `gh` first on PATH. script_body is a python function body reading sys.argv."""
     d = tempfile.mkdtemp(prefix="fakegh-")
@@ -204,6 +211,18 @@ elif args[:2] == ['run', 'view']:
         self.assertEqual([j["name"] for j in rep["jobs"]], ["build"])
         self.assertEqual(rep["failed_jobs"], ["test-api"])
 
+    def test_locate_saves_run_id_in_state(self):
+        fake_gh("""
+print(json.dumps([{"databaseId": 99, "headSha": "abc1234ffff", "status": "completed", "createdAt": "2026-01-02"}]))
+""")
+        d = project(self.GHA)
+        run = make_run(d)
+        code, res = call(deploy, "locate", "--project", d, "--run", run, "--ref", "feat/x", "--sha", "abc1234ffff")
+        self.assertEqual((code, res["saved_to_state"]), (0, True))
+        self.assertEqual(state.load(run)["deploy_run_id"], "99")
+        code, res = call(deploy, "locate", "--project", d, "--run", run, "--ref", "feat/x", "--sha", "nomatch")
+        self.assertNotIn("saved_to_state", res)
+
     def test_watch_times_out(self):
         fake_gh("print(json.dumps({'status': 'in_progress', 'jobs': []}))")
         ticks = iter(range(0, 10000, 40))
@@ -262,6 +281,86 @@ class PrTests(unittest.TestCase):
         self.assertTrue(pr.check_title("add thing", "ABC-1"))
 
 
+class ExistingPrTests(unittest.TestCase):
+    PR = {"number": 1, "url": "https://github.com/o/r/pull/1", "title": "feat: a", "body": "old body",
+          "baseRefName": "main", "headRefName": "feat/x", "isDraft": False}
+
+    def repo_with_remote(self):
+        d = project()
+        bare = tempfile.mkdtemp(prefix="sdlc-bare-")
+        subprocess.run(["git", "init", "-q", "--bare", bare], check=True)
+        git(d, "remote", "add", "origin", bare)
+        git(d, "switch", "-q", "-c", "feat/x")
+        git(d, "push", "-q", "-u", "origin", "feat/x")
+        return d
+
+    def test_no_open_pr_keeps_the_old_options(self):
+        fake_gh("print('[]')")
+        d = self.repo_with_remote()
+        res = pr.existing(d, "feat/x")
+        self.assertEqual((res["found"], res["options"]), (False, ["create-pr", "no", "stop"]))
+
+    def test_open_pr_already_containing_everything(self):
+        fake_gh("print(json.dumps([%r]))" % self.PR)
+        d = self.repo_with_remote()
+        res = pr.existing(d, "feat/x")
+        self.assertTrue(res["found"])
+        self.assertEqual(res["unpushed"], 0)
+        self.assertEqual(res["options"], ["update-pr", "stop"])
+        self.assertIn("would be empty", res["note"])
+
+    def test_open_pr_with_new_commits_offers_new_branch(self):
+        fake_gh("print(json.dumps([%r]))" % self.PR)
+        d = self.repo_with_remote()
+        spit(os.path.join(d, "n.py"), "n\n")
+        git(d, "add", "-A")
+        git(d, "commit", "-q", "-m", "more")
+        res = pr.existing(d, "feat/x")
+        self.assertEqual((res["unpushed"], res["options"]), (1, ["update-pr", "new-branch-pr", "stop"]))
+        self.assertNotIn("create-pr", res["options"])
+
+    def test_update_saves_previous_text_and_needs_its_gate(self):
+        fake_gh("""
+if args[:2] == ['pr', 'view']:
+    print(json.dumps({'title': 'old title', 'body': 'old body'}))
+""")
+        d = project()
+        run = make_run(d)
+        body = os.path.join(run, "pr-body.md")
+        spit(body, "new body\n")
+        prev = os.path.join(run, "pr-previous-body.md")
+        args = ["update", "--project", d, "--run", run, "--pr", "1", "--title", "new title", "--body-file", body, "--previous-file", prev]
+        self.assertEqual(call(pr, *args)[0], 1)  # no gate yet
+        gate(run, "G5", "create-pr")
+        self.assertEqual(call(pr, *args)[0], 1)  # create-pr does not allow editing an existing PR
+        gate(run, "G5", "update-pr")
+        code, res = call(pr, *args)
+        self.assertEqual(code, 0, res)
+        with open(prev, encoding="utf-8") as fh:
+            self.assertIn("old title", fh.read())
+        with open(os.path.join(os.path.dirname(fake_gh_log()), "calls.log")) as fh:
+            self.assertIn("pr edit 1 --title new title --body-file", fh.read())
+
+    def test_new_branch_pr_may_create_but_not_update(self):
+        d = project()
+        run = make_run(d)
+        gate(run, "G5", "new-branch-pr")
+        code, res = call(pr, "create", "--project", d, "--run", run, "--title", "t", "--body-file", "b", "--base", "feat/x", "--head", "feat/y", "--dry-run")
+        self.assertEqual(code, 0)
+        self.assertIn("--base feat/x --head feat/y", res["result"]["cmd"])
+        code, res = call(pr, "update", "--project", d, "--run", run, "--pr", "1", "--title", "t", "--body-file", "b", "--previous-file", "p", "--dry-run")
+        self.assertEqual(code, 1)
+        self.assertEqual(call(pr, "push", "--project", d, "--run", run, "--branch", "feat/y", "--dry-run")[0], 0)
+
+    def test_state_accepts_new_g5_decisions(self):
+        for dec in ("update-pr", "new-branch-pr"):
+            d = project()
+            run = make_run(d)
+            gate(run, "G5", dec)
+            self.assertNotEqual(state.next_action(state.load(run)).get("gate"), "G5")
+            self.assertIn(dec, state.PASSING["G5"])
+
+
 class ReportTests(unittest.TestCase):
     def test_report_lists_open_items(self):
         d = project()
@@ -292,6 +391,7 @@ class ReportTests(unittest.TestCase):
         self.assertIn("F3 tracked in ABC-9", items)
         self.assertIn("Step 9 (deploy-decision) was skipped", items)
         self.assertIn("aaaaaaaaa", text)
+        self.assertIn("| 13 | report | done | this report |", text)
 
 
 class DryRunScenario(unittest.TestCase):

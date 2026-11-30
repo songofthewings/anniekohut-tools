@@ -6,6 +6,8 @@ Install the plugin once; each project keeps only its config, templates and a sho
 
 **Status: beta (initial version).** Codex setup is in progress: `host: codex | both` exists in the config but is experimental, and Claude Code is the supported host today.
 
+**Work in progress: update often.** Fixes and new features land frequently. About once every few days, update the plugin and reload it: run `/reload-plugins` in your Claude Code session (or restart it) so the new skills, agents and hooks are picked up, then `/sdlc:doctor` to see whether the changelog asks you to redo a config section. See `CHANGELOG.md` for what changed.
+
 ## Quick start
 
 ```
@@ -13,18 +15,29 @@ Install the plugin once; each project keeps only its config, templates and a sho
 /sdlc:doctor                    # checks config and tools
 /sdlc:run ABC-123               # or: /sdlc:run "add retry to the importer"
 /sdlc:run --resume              # continue an interrupted run
+/sdlc:adopt                     # already have a long CLAUDE.md and your own agents? start here
 /sdlc:help                      # all commands with examples (/sdlc:help review for one)
 ```
 
 ## Available now
 
-- `/sdlc:init`: interview wizard that detects languages, build tool, ticket prefixes and commit style, then writes `.sdlc/config.yaml` after showing a diff.
+- `/sdlc:init`: interview wizard that detects languages, build tool, ticket prefixes and commit style, then writes `.sdlc/config.yaml` after showing a diff. Sections: identity, tracker, docs, build, deploy, conventions, review, autotests, extensions, autonomy; `--section` redoes one.
+- Your own agents and skills: found in `.claude/`, `~/.claude/` and installed plugins at the start of every run, attached to files with path triggers (`extensions.triggers`) and to steps with hooks (`extensions.step_hooks`, an agent, a skill or `run:<command>`). A matching trigger always beats a core agent.
+- Guard hooks, on by default after init and active only during a run: the gate guard blocks `git commit`, `git push`, `gh pr create` and `gh workflow run` until the matching gate is recorded; the docs write guard blocks documentation files outside `docs.write` and Confluence writes outside the configured subtree. `SDLC_GUARD=off` switches them off for a session. See `docs/guidelines/gates.md`.
+- `/sdlc:adopt`: for a project with a long `CLAUDE.md` and its own agents. Proposes what moves into the config, which agents overlap the core ones and which specialists to attach, and a slimmer `CLAUDE.md`. Writes only `.sdlc/adopt/` until you approve each change, and never deletes anything.
 - `/sdlc:run <ticket|text>`: drives steps 1 to 13: requirements, research, complexity, plan (gate G1), implementation by size, build and test with up to 3 automatic fix attempts, code review with an adversarial pass (G2), commit (G3), deploy (G4), pull request (G5), autotest guide (G6) and a done report. `--resume` continues an interrupted run. Commit, deploy and PR only happen after their gate.
 - `/sdlc:status`, and each step alone: `/sdlc:analyze`, `/sdlc:research`, `/sdlc:assess`, `/sdlc:plan`, `/sdlc:implement`, `/sdlc:verify`, `/sdlc:review`, `/sdlc:commit`, `/sdlc:deploy`, `/sdlc:pr`, `/sdlc:autotest-guide`, `/sdlc:report`. `/sdlc:help` lists everything with examples.
 - `/sdlc:doctor`: checks the tools the configured flow needs (python3, git, gh with login and write access, build, test and lint programs, language runtimes, review tools, the Atlassian connector for Jira and Confluence) and validates the config against `schema/config.schema.json`.
 
+## Known limits
+
+- The guard hooks are protection against accidents, not a security boundary: they read the text of a call and do not follow scripts or aliases, and they act only during an active run. Details in `docs/guidelines/gates.md`.
+- Custom agents and skills are found by looking in `.claude/`, `~/.claude/` and installed plugins; discovery of installed plugins depends on the plugin registry layout and has not been checked against every Claude Code version.
+- `/sdlc:adopt` sorts `CLAUDE.md` sections by keywords. Treat its proposal as a starting point and read the table before approving anything.
+- Codex (`host: codex | both`) is experimental, in progress; the guard hooks are Claude Code only.
+
 Scripts use bash and the Python standard library only.
 
-Plan: `docs/sdlc/plans/000-framework-implementation-plan.md` in the marketplace repo. Test locally with `claude --plugin-dir plugins/sdlc`.
+Plan: `docs/sdlc/plans/000-framework-implementation-plan.md` in the marketplace repo. Test locally with `claude --plugin-dir <path_to_base_dir>/plugins/sdlc`.
 
 Author: Anna Kohut, [anniekohut.com](https://anniekohut.com). MIT licence.

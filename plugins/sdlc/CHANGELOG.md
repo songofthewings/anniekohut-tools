@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+### Phase 6: extensions, guard hooks, adopt
+- **Roster** (`scripts/roster.py`): finds custom agents and skills in `.claude/` of the project, `~/.claude/` and installed plugins, next to the core `sdlc:` agents. `/sdlc:run` builds `<run>/roster.json` at the start of a run (and on resume). References are `project:<name>`, `user:<name>` or `<plugin>:<name>`. `extensions.roster: manual` limits it to the core agents and what the config names.
+- **Triggers**: `extensions.triggers` (`paths` globs with `**`, `agent`, optional `steps`). `roster.py select` lists the triggered agents for a step and files; `implement` uses it so the trigger's agent does that task instead of a core agent, `review` adds it as a reviewer, `plan` names it in the task. Description matches (`suggested`) are a hint for the planner only.
+- **Step hooks**: `extensions.step_hooks` keys `before_N` / `after_N` (N 1 to 13) with entries that are an agent or skill reference or `run:<command>`. `/sdlc:run` runs them around each step and stops for you when one fails; hooks never approve a gate.
+- **Guard hooks** (`hooks/hooks.json`, `scripts/guard.py`): a gate guard (Bash) that blocks `git commit`, `git push`, `gh pr create` and `gh workflow run` unless the matching gate is recorded, and a docs write guard (Write, Edit, NotebookEdit, Confluence tools) that blocks documentation files outside `docs.write` and Confluence writes outside `docs.confluence.parent_page_id` plus the pages recorded in `state.json` (`confluence_pages`). Opt in per project with `gates.guard` and `gates.docs_guard` (both written as `true` by new inits); they act only while a run is active (not finished or stopped, updated in the last 24 hours). `SDLC_GUARD=off` disables them for a session. A guard that fails internally never blocks.
+- **Init sections 7 to 10**: `/sdlc:init --section review|autotests|extensions|autonomy`. Answers for deploy, review, autotests, extensions, gates and models replace the whole block instead of merging into detected defaults.
+- **`/sdlc:adopt`** (`scripts/adopt.py`): reads `CLAUDE.md` and the project agents; classifies each section (keep, move to a config area, covered by the framework), finds build commands, ticket prefixes, workflow files and the Confluence space in the text, marks agents that overlap a core agent and proposes triggers for specialists. Writes `.sdlc/adopt/proposal.md`, `CLAUDE.slim.md` and the backup `CLAUDE.md.orig`; never deletes or edits anything itself.
+- **Schema and doctor**: references must look like `<scope>:<name>`, step hook keys are validated, `gates.guard` and `gates.docs_guard` are new keys, and `/sdlc:doctor` warns about references that do not resolve and reports which guards are on. Existing configs need no migration: a missing `gates.guard` means off.
+- `state.py add` accepts `confluence_pages`.
+- Tests: `tests/test_phase6.py` (roster, triggers, hooks, both guards, init sections, adopt, and a custom agent attached by trigger and exercised through init, roster build, select and the guards). `/sdlc:help` documents all of it.
+
+### Fixes from the first full ship run
+- `deploy_run_id` is saved by `deploy.py locate --run` instead of relying on the model (it was left empty in the run).
+- Step 11 records an existing open PR as `pr_url` straight away, so the report knows the PR even when G5 is `no` and the commit still went to it.
+- The report shows step 13 as done (it was written while the step was still "running").
+
+### Readable gate questions
+- The dialog shows the question in bold as one unformatted block, so long text there was hard to read. Gates now print the details as a formatted markdown block in the chat first (headings, bullets, a findings table, a code block for a commit message, the absolute path on the last line), and ask a short question: at most three short lines, no markdown, ending with the path of the details file. Option labels are one to four words and descriptions one sentence. The rule is in `docs/guidelines/gates.md`; the run, review, commit and PR skills follow it.
+
+### G5 when the branch already has a PR
+- Step 11 checks for an open PR from the branch (`pr.py existing`). When there is one, G5 no longer offers a doomed "create PR": the options are `update-pr` (recommended; pushes the new commits and rewrites the title and description to cover the whole PR, saving the old text in `pr-previous-body.md`) and `new-branch-pr` (new branch with the new commits, PR into the existing PR branch; offered only if some commits are not on that branch yet), plus `stop`. Without an open PR the options stay `create-pr`, `no`, `stop`.
+- State accepts the two new G5 decisions; `pr.py` guards, comment and push accept them. Tests in `tests/test_phase5.py`.
+
+### Help: changing the configuration later
+- `/sdlc:help` has a "Changing the configuration later" section: which `/sdlc:init --section <name>` to run for each kind of change, `--force` to start over, and the steps after a plugin update (doctor, then the sections the changelog names, then doctor again). Sections without questions yet (review, autotests, extensions, gates) are edited by hand and validated by doctor.
+
 ### Help: running a range of steps
 - `/sdlc:help` has a "Running only some steps" section: a table of `--from`, `--to` and `--skip` examples (verify to commit, commit to PR, deploy then PR, everything after the build) with the steps each one runs, and what a range needs (a range starting at step 5 needs an existing approved plan, so use `--resume`). Checked against `state.py` range handling.
 

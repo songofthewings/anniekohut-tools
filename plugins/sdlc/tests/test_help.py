@@ -36,6 +36,22 @@ class HelpTests(unittest.TestCase):
         for example in ("--from 8 --to 11", "--from 6 --to 8", "--from 9 --to 10", "--skip 9,10"):
             self.assertIn(example, self.help)
 
+    def test_reconfigure_section_lists_every_init_section(self):
+        self.assertIn("Changing the configuration later", self.help)
+        for section in ("identity", "tracker", "docs", "build", "deploy", "conventions", "review", "autotests", "extensions", "autonomy"):
+            self.assertIn("/sdlc:init --section %s" % section, self.help)
+        self.assertIn("/sdlc:init --force", self.help)
+
+    def test_every_init_section_in_the_skill_is_documented(self):
+        init = read(os.path.join(SKILLS, "init", "SKILL.md"))
+        hint = re.search(r'^argument-hint: "(.*)"$', init, re.M).group(1)
+        for section in re.search(r"--section ([a-z|]+)", hint).group(1).split("|"):
+            self.assertIn("/sdlc:init --section %s" % section, self.help, section)
+
+    def test_extension_topics(self):
+        for word in ("triggers", "step_hooks", "SDLC_GUARD=off", "/sdlc:adopt"):
+            self.assertIn(word, self.help)
+
     def test_frontmatter(self):
         self.assertTrue(self.help.startswith("---\nname: help\n"))
         self.assertIn("allowed-tools: Read", self.help)

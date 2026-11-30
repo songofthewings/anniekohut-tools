@@ -48,7 +48,7 @@ Run only some steps, for example verify, review and commit what you already have
 /sdlc:run "ship my changes" --from 6 --to 8
 ```
 
-To try it from a local checkout without installing: `claude --plugin-dir plugins/sdlc`.
+To try it from a local checkout without installing: `claude --plugin-dir <path_to_base_dir>/plugins/sdlc`.
 
 ## Help
 
@@ -59,7 +59,9 @@ To try it from a local checkout without installing: `claude --plugin-dir plugins
 
 More: [`plugins/sdlc/README.md`](plugins/sdlc/README.md) describes the plugin, and each skill's `SKILL.md` has the details of its step.
 
-Maintainer plans: `docs/sdlc/plans/`. Decisions: `docs/sdlc/decisions/`.
+## Maintaining
+
+After cloning, run `scripts/install-hooks.sh` once. It enables `.githooks/pre-commit`, which reminds you to bump a plugin's `version` in `plugin.json` when you commit changes users receive (skills, agents, hooks, scripts, presets, schema, templates, style guides). Users only get an update when that number changes. At the prompt you can bump patch or minor, commit anyway, or abort; `SKIP_VERSION_CHECK=1 git commit ...` skips it once. Without a terminal (for example a commit made by Claude) it prints the reminder and does not block.
 
 ## Author
 
