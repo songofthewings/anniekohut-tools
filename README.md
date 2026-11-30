@@ -4,7 +4,7 @@ A Claude Code plugin marketplace.
 
 | Plugin | Status | Description |
 |---|---|---|
-| `sdlc` | in development | Gated, resumable SDLC flow with per-project configuration |
+| `sdlc` | beta (initial version) | Gated, resumable SDLC flow with per-project configuration |
 
 ## Install
 
@@ -12,6 +12,52 @@ A Claude Code plugin marketplace.
 claude plugin marketplace add songofthewings/anniekohut-tools --scope user
 claude plugin install sdlc@anniekohut-tools --scope user
 ```
+
+> **Status: beta.** An initial version of `sdlc` is available: the full flow from requirements to a done report runs on Claude Code. Expect rough edges and changes between versions; please report what breaks.
+>
+> **Codex:** setup is in progress. The config has a `host: claude | codex | both` setting, but Codex support is experimental and not yet tested end to end. Claude Code is the supported host today.
+
+## Quick start
+
+In the project you want to work on:
+
+```
+cd my-project
+claude
+```
+
+Then, inside Claude Code:
+
+```
+/sdlc:init                     # one-time interview; writes .sdlc/config.yaml
+/sdlc:doctor                   # checks the config and the tools it needs
+/sdlc:run ABC-123              # a ticket key, or free text:
+/sdlc:run "add retry to the importer"
+```
+
+The flow stops at gates (plan approval, review triage, commit, deploy, pull request) and waits for your decision. Nothing is committed, pushed, deployed or opened without one. If a run is interrupted:
+
+```
+/sdlc:status                   # where is it?
+/sdlc:run --resume             # continue at the same gate
+```
+
+Run only some steps, for example verify, review and commit what you already have:
+
+```
+/sdlc:run "ship my changes" --from 6 --to 8
+```
+
+To try it from a local checkout without installing: `claude --plugin-dir plugins/sdlc`.
+
+## Help
+
+```
+/sdlc:help                     # every command, its options and an example
+/sdlc:help run                 # one command (also: review, deploy, flow, gates, files)
+```
+
+More: [`plugins/sdlc/README.md`](plugins/sdlc/README.md) describes the plugin, and each skill's `SKILL.md` has the details of its step.
 
 Maintainer plans: `docs/sdlc/plans/`. Decisions: `docs/sdlc/decisions/`.
 
