@@ -1,0 +1,11 @@
+# Build preset: Python (pytest, ruff).
+tool: python
+languages: [python]
+commands:
+  build: "python3 -m compileall -q ."
+  test: "python3 -m pytest -q"
+  test_single: "python3 -m pytest -q {test}"
+  lint: "ruff check ."
+  coverage: "python3 -m pytest -q --cov"
+review_tools: [ruff]
+marker_files: [pyproject.toml, setup.py, setup.cfg, requirements.txt]

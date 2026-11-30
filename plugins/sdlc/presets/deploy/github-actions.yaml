@@ -1,0 +1,7 @@
+provider: github-actions
+workflow: build-and-deploy.yml
+default_env: dev
+envs: [dev, qa]
+inputs: { environment: "{env}" }
+watch: { timeout_min: 30 }
+auto_tests: { job_pattern: null, repo: null }

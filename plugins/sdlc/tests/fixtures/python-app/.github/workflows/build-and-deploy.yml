@@ -1,0 +1,11 @@
+name: build-and-deploy
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        required: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo build

@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""Detect project facts for `/sdlc:init`. Prints JSON. Read-only.
+
+Usage: python3 -I detect.py [--project DIR]
+"""
+import argparse
+import collections
+import json
+import os
+import re
+import subprocess
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+KEY_RE = re.compile(r"\b([A-Z][A-Z0-9]{1,9})-\d+\b")
+CONVENTIONAL_RE = re.compile(r"^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([^)]*\))?!?: ")
+IGNORED_PREFIXES = {"UTF", "ISO", "SHA", "HTTP", "CVE", "RFC", "PEP", "JDK"}
+
+
+def git(project, *args):
+    try:
+        out = subprocess.run(["git", "-C", project] + list(args), capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return out.stdout.strip() if out.returncode == 0 else None
+
+
+def read(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            return fh.read()
+    except OSError:
+        return ""
+
+
+def detect_build(project):
+    exists = lambda n: os.path.exists(os.path.join(project, n))
+    found = []
+    if exists("pom.xml"):
+        wrapper = exists("mvnw")
+        found.append({"tool": "maven", "language": "java", "marker": "pom.xml",
+                      "runner": "./mvnw" if wrapper else "mvn", "wrapper": wrapper})
+    for marker in ("pyproject.toml", "setup.py", "setup.cfg", "requirements.txt"):
+        if exists(marker):
+            text = read(os.path.join(project, marker))
+            found.append({"tool": "python", "language": "python", "marker": marker,
+                          "has_pytest": "pytest" in text or exists("pytest.ini") or exists("tests"),
+                          "has_ruff": "ruff" in text or exists("ruff.toml")})
+            break
+    if exists("composer.json"):
+        found.append({"tool": "custom", "language": "php", "marker": "composer.json"})
+    if exists("build.gradle") or exists("build.gradle.kts"):
+        found.append({"tool": "custom", "language": "java", "marker": "build.gradle"})
+    return found
+
+
+def detect_project_name(project, builds):
+    for b in builds:
+        text = read(os.path.join(project, b["marker"]))
+        if b["marker"] == "pom.xml":
+            # first artifactId that is not inside <parent>
+            text = re.sub(r"<parent>.*?</parent>", "", text, flags=re.S)
+            m = re.search(r"<artifactId>([^<]+)</artifactId>", text)
+            if m:
+                return m.group(1).strip()
+        if b["marker"] == "pyproject.toml":
+            m = re.search(r'^name\s*=\s*"([^"]+)"', text, flags=re.M)
+            if m:
+                return m.group(1)
+        if b["marker"] == "composer.json":
+            try:
+                return json.loads(text).get("name", "").split("/")[-1] or None
+            except ValueError:
+                pass
+    return os.path.basename(os.path.abspath(project))
+
+
+def detect_git(project):
+    info = {"is_repo": git(project, "rev-parse", "--is-inside-work-tree") == "true"}
+    if not info["is_repo"]:
+        return info
+    head = git(project, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+    current = git(project, "rev-parse", "--abbrev-ref", "HEAD")
+    info["base_branch"] = head.split("/", 1)[1] if head and "/" in head else None
+    if not info["base_branch"]:
+        branches = (git(project, "branch", "--format=%(refname:short)") or "").split()
+        info["base_branch"] = next((b for b in ("main", "master", "develop") if b in branches), current)
+    info["current_branch"] = current
+    remote = git(project, "remote", "get-url", "origin") or ""
+    m = re.search(r"github\.com[:/]([^/\s]+/[^/\s]+?)(?:\.git)?$", remote)
+    info["github_repo"] = m.group(1) if m else None
+
+    subjects = (git(project, "log", "-n", "200", "--format=%s") or "").splitlines()
+    branches = (git(project, "branch", "--all", "--format=%(refname:short)") or "").splitlines()
+    counts = collections.Counter()
+    for text in subjects + branches:
+        for key in set(KEY_RE.findall(text)):
+            if key not in IGNORED_PREFIXES:
+                counts[key] += 1
+    info["ticket_prefixes"] = [k for k, _ in counts.most_common(5)]
+    n = len(subjects)
+    keyed = sum(1 for s in subjects if re.match(r"^\[?[A-Z][A-Z0-9]+-\d+", s))
+    conventional = sum(1 for s in subjects if CONVENTIONAL_RE.match(s))
+    info["commit_samples"] = subjects[:5]
+    if n and keyed / n >= 0.4:
+        info["commit_style"] = "ticket-prefix"
+    elif n and conventional / n >= 0.4:
+        info["commit_style"] = "conventional"
+    else:
+        info["commit_style"] = "plain"
+    info["branch_samples"] = [b for b in branches if "/" in b and not b.startswith("origin/")][:5]
+    return info
+
+
+def detect(project):
+    project = os.path.abspath(project)
+    builds = detect_build(project)
+    langs = []
+    for b in builds:
+        if b["language"] not in langs:
+            langs.append(b["language"])
+    gh_template = next((p for p in (".github/pull_request_template.md", ".github/PULL_REQUEST_TEMPLATE.md")
+                        if os.path.exists(os.path.join(project, p))), None)
+    return {
+        "project_dir": project,
+        "name": detect_project_name(project, builds),
+        "languages": langs,
+        "builds": builds,
+        "git": detect_git(project),
+        "pr_template": gh_template,
+        "claude_md": os.path.exists(os.path.join(project, "CLAUDE.md")),
+        "docs_dir": os.path.isdir(os.path.join(project, "docs")),
+        "github_workflows": sorted(os.listdir(os.path.join(project, ".github", "workflows")))
+        if os.path.isdir(os.path.join(project, ".github", "workflows")) else [],
+        "existing_config": os.path.exists(os.path.join(project, ".sdlc", "config.yaml")),
+    }
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--project", default=".")
+    args = ap.parse_args(argv)
+    json.dump(detect(args.project), sys.stdout, indent=2)
+    sys.stdout.write("\n")
+
+
+if __name__ == "__main__":
+    main()

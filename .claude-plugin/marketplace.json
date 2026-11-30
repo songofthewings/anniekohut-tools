@@ -1,0 +1,12 @@
+{
+  "name": "anniekohut-tools",
+  "owner": { "name": "anniekohut" },
+  "metadata": { "description": "Claude Code plugins and skills by anniekohut" },
+  "plugins": [
+    {
+      "name": "sdlc",
+      "source": "./plugins/sdlc",
+      "description": "Gated, resumable SDLC flow with per-project configuration"
+    }
+  ]
+}

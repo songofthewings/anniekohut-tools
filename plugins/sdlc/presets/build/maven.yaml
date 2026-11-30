@@ -1,0 +1,11 @@
+# Build preset: Maven. Use {mvn} = ./mvnw when a wrapper exists, otherwise mvn (resolved by init).
+tool: maven
+languages: [java]
+commands:
+  build: "{mvn} -B -ntp -DskipTests package"
+  test: "{mvn} -B -ntp test"
+  test_single: "{mvn} -B -ntp test -Dtest={test}"
+  lint: "{mvn} -B -ntp checkstyle:check"
+  coverage: "{mvn} -B -ntp verify"
+review_tools: [checkstyle]
+marker_files: [pom.xml]
