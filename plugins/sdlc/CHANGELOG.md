@@ -11,6 +11,7 @@
 - **`/sdlc:adopt`** (`scripts/adopt.py`): reads `CLAUDE.md` and the project agents; classifies each section (keep, move to a config area, covered by the framework), finds build commands, ticket prefixes, workflow files and the Confluence space in the text, marks agents that overlap a core agent and proposes triggers for specialists. Writes `.sdlc/adopt/proposal.md`, `CLAUDE.slim.md` and the backup `CLAUDE.md.orig`; never deletes or edits anything itself.
 - **Schema and doctor**: references must look like `<scope>:<name>`, step hook keys are validated, `gates.guard` and `gates.docs_guard` are new keys, and `/sdlc:doctor` warns about references that do not resolve and reports which guards are on. Existing configs need no migration: a missing `gates.guard` means off.
 - `state.py add` accepts `confluence_pages`.
+- Gate guard splits the command line like a shell (quotes, comments, heredoc bodies, `$( )` and backticks, `2>&1`), so a commit message that mentions `git push` is no longer mistaken for a push.
 - Tests: `tests/test_phase6.py` (roster, triggers, hooks, both guards, init sections, adopt, and a custom agent attached by trigger and exercised through init, roster build, select and the guards). `/sdlc:help` documents all of it.
 
 ### Fixes from the first full ship run

@@ -7,6 +7,19 @@ set -u
 [ "${SKIP_VERSION_CHECK:-}" = "1" ] && exit 0
 cd "$(git rev-parse --show-toplevel)" || exit 0
 
+# 'git commit <paths>' and 'git commit -o' commit through a temporary index: a 'git add' here would not reach the real index
+# and would leave it out of step with HEAD. In that mode the hook never stages or edits anything.
+partial=0
+case "${GIT_INDEX_FILE:-}" in ""|index|*/index) ;; *) partial=1 ;; esac
+
+version_staged() { git diff --cached -U0 -- "$1" | grep -Eq '^\+.*"version"'; }
+
+fail_not_in_commit() {
+  echo "Version check: $1 has a version change but it would not be part of this commit." >&2
+  echo "Commit with the manifest included (git commit <paths> $1) or stage everything first (git add ...; git commit), or SKIP_VERSION_CHECK=1." >&2
+  exit 1
+}
+
 staged=$(git diff --cached --name-only)
 [ -z "$staged" ] && exit 0
 remind=()
@@ -15,8 +28,18 @@ for dir in plugins/*/; do
   manifest="plugins/$name/.claude-plugin/plugin.json"
   [ -f "$manifest" ] || continue
   echo "$staged" | grep -Eq "^plugins/$name/(skills|agents|hooks|scripts|presets|schema|templates|styleguides|\.claude-plugin)/" || continue
-  # version line changed in this commit?
-  if git diff --cached -U0 -- "$manifest" | grep -Eq '^\+.*"version"'; then continue; fi
+  # version line already part of this commit?
+  if version_staged "$manifest"; then continue; fi
+  # bumped in the working tree but forgotten in the index: stage it, so the bump is committed
+  if git diff -U0 -- "$manifest" | grep -Eq '^\+.*"version"'; then
+    [ "$partial" = 1 ] && fail_not_in_commit "$manifest"
+    git add "$manifest"
+    if version_staged "$manifest"; then
+      echo "Version reminder: '$name' version change was not staged; staged $manifest for this commit." >&2
+      continue
+    fi
+    fail_not_in_commit "$manifest"
+  fi
   remind+=("$name")
 done
 [ ${#remind[@]} -eq 0 ] && exit 0
@@ -27,7 +50,10 @@ for name in "${remind[@]}"; do
   echo "" >&2
   echo "Version reminder: plugin '$name' has shipped changes staged, but its version is still $current." >&2
   echo "Users only receive an update when plugins/$name/.claude-plugin/plugin.json 'version' changes." >&2
-  if [ -r /dev/tty ] && [ -t 2 ]; then
+  if [ "$partial" = 1 ]; then
+    echo "  This is a partial commit (paths given), so the hook cannot stage a bump. Abort and bump first, or commit anyway: SKIP_VERSION_CHECK=1." >&2
+    exit 1
+  elif [ -r /dev/tty ] && [ -t 2 ]; then
     printf "  [p] bump patch   [m] bump minor   [c] commit anyway   [a] abort > " >&2
     read -r answer < /dev/tty
     case "$answer" in
@@ -46,7 +72,8 @@ print(new)
 PY
 ) || { echo "  could not read a x.y.z version; edit it by hand." >&2; exit 1; }
         git add "$manifest"
-        echo "  version is now $new (staged). Add a CHANGELOG line for it if you have not." >&2 ;;
+        version_staged "$manifest" || fail_not_in_commit "$manifest"
+        echo "  version is now $new and staged for this commit. Add a CHANGELOG line for it if you have not." >&2 ;;
       a) echo "  aborted." >&2; exit 1 ;;
       *) echo "  committing without a version bump." >&2 ;;
     esac

@@ -82,15 +82,139 @@ def under(project, path):
 
 # ------------------------------------------------------------------ gate guard
 
-def segments(command):
-    """Split a shell command line into simple commands (token lists). Looks inside `bash -c '...'` and $( ... )."""
+def find_close(cmd, i):
+    """Index of the ')' that closes the '(' just before position i, skipping quoted text. len(cmd) if unbalanced."""
+    depth, quote = 1, None
+    while i < len(cmd):
+        c = cmd[i]
+        if quote:
+            if c == "\\" and quote == '"':
+                i += 1
+            elif c == quote:
+                quote = None
+        elif c in "'\"":
+            quote = c
+        elif c == "\\":
+            i += 1
+        elif c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    return len(cmd)
+
+
+def tokenize(cmd):
+    """Split a command line into simple commands, the way the shell would: operators, newlines and comments outside
+    quotes separate commands; quoted text and heredoc bodies are data, not commands; $( ) and backticks are commands.
+    Returns (commands, nested) where nested are the texts of command substitutions, to be tokenized in turn."""
+    segs, toks, nested, heredocs = [], [], [], []
+    cur = None
+    i, n = 0, len(cmd)
+
+    def flush_tok():
+        nonlocal cur
+        if cur is not None:
+            toks.append(cur)
+            cur = None
+
+    def flush_seg():
+        nonlocal toks
+        flush_tok()
+        if toks:
+            segs.append(toks)
+        toks = []
+
+    while i < n:
+        c = cmd[i]
+        if c == "\\":
+            cur = (cur or "") + (cmd[i + 1] if i + 1 < n else "")
+            i += 2
+        elif c == "'":
+            j = cmd.find("'", i + 1)
+            j = n if j < 0 else j
+            cur = (cur or "") + cmd[i + 1:j]
+            i = j + 1
+        elif c == '"':
+            i += 1
+            cur = cur or ""
+            while i < n and cmd[i] != '"':
+                if cmd[i] == "\\" and i + 1 < n:
+                    cur += cmd[i + 1]
+                    i += 2
+                elif cmd.startswith("$(", i):
+                    j = find_close(cmd, i + 2)
+                    nested.append(cmd[i + 2:j])
+                    i = j + 1
+                elif cmd[i] == "`":
+                    j = cmd.find("`", i + 1)
+                    j = n if j < 0 else j
+                    nested.append(cmd[i + 1:j])
+                    i = j + 1
+                else:
+                    cur += cmd[i]
+                    i += 1
+            i += 1
+        elif cmd.startswith("$(", i):
+            j = find_close(cmd, i + 2)
+            nested.append(cmd[i + 2:j])
+            cur = cur or ""
+            i = j + 1
+        elif c == "`":
+            j = cmd.find("`", i + 1)
+            j = n if j < 0 else j
+            nested.append(cmd[i + 1:j])
+            cur = cur or ""
+            i = j + 1
+        elif c == "\n":
+            flush_seg()
+            i += 1
+            while heredocs:  # skip the bodies of heredocs announced on the line that just ended
+                word, strip = heredocs.pop(0)
+                while i < n:
+                    j = cmd.find("\n", i)
+                    j = n if j < 0 else j
+                    line = cmd[i:j]
+                    i = min(j + 1, n)
+                    if (line.strip() if strip else line) == word:
+                        break
+        elif cmd.startswith("<<", i) and not cmd.startswith("<<<", i):
+            m = re.match(r"<<(-?)[ \t]*(?:'([^']*)'|\"([^\"]*)\"|([^\s;&|()<>]+))", cmd[i:])
+            if m:
+                heredocs.append((m.group(2) or m.group(3) or m.group(4), m.group(1) == "-"))
+                i += m.end()
+            else:
+                cur = (cur or "") + c
+                i += 1
+        elif c == "#" and cur is None:
+            while i < n and cmd[i] != "\n":
+                i += 1
+        elif c in " \t":
+            flush_tok()
+            i += 1
+        elif c in ";|()" or (c == "&" and not (i > 0 and cmd[i - 1] in "<>") and not cmd.startswith("&>", i)):
+            flush_seg()
+            i += 1
+            while i < n and cmd[i] in ";|&" and c in ";|&":
+                i += 1
+        else:
+            cur = (cur or "") + c
+            i += 1
+    flush_seg()
+    return segs, nested
+
+
+def segments(command, depth=0):
+    """Simple commands (token lists) of a shell command line. Looks inside `bash -c '...'`, `eval`, $( ) and backticks."""
+    if depth > 4:
+        return []
     out = []
-    flat = re.sub(r"\$\(|`", ";", command)
-    for part in re.split(r"\n|;|&&|\|\||\||&", flat):
-        try:
-            toks = shlex.split(part, posix=True)
-        except ValueError:
-            toks = part.split()
+    segs, nested = tokenize(command)
+    for text in nested:
+        out += segments(text, depth + 1)
+    for toks in segs:
         while toks and (re.match(r"^[A-Za-z_]\w*=", toks[0]) or toks[0] in WRAPPERS):
             toks = toks[1:]
         if not toks:
@@ -98,10 +222,10 @@ def segments(command):
         if os.path.basename(toks[0]) in SHELLS and "-c" in toks[1:]:
             i = toks.index("-c")
             if i + 1 < len(toks):
-                out += segments(toks[i + 1])
+                out += segments(toks[i + 1], depth + 1)
             continue
         if toks[0] == "eval" and len(toks) > 1:
-            out += segments(" ".join(toks[1:]))
+            out += segments(" ".join(toks[1:]), depth + 1)
             continue
         out.append(toks)
     return out

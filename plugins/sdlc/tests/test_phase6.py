@@ -225,6 +225,18 @@ class GuardTests(unittest.TestCase):
                     "git push --dry-run", "git push -n", "git commit --dry-run", "ls", "echo git commit", "python3 -I scripts/commit.py commit --run r"):
             self.assertIsNone(self.blocked(self.bash(d, cmd)), cmd)
 
+    def test_quoted_text_and_heredoc_bodies_are_data(self):
+        d = project()
+        make_run(d, G1="approve", G2="done", G3="commit-for-me")  # commit allowed; push, PR and workflow are not
+        for cmd in ('git commit -m "fix a; git push now"', "git commit -m 'a && git push'", 'git commit -m "x | gh pr create"',
+                    "git commit -m \"$(cat <<'EOF'\nSummary\n\ngit push the branch\ngh workflow run x.yml\nEOF\n)\"",
+                    'git commit -m "msg" # then git push', "echo 'git push' > notes.txt", "git log --grep='gh pr create'",
+                    "git commit -m x 2>&1", "git commit -m x &>/dev/null"):
+            self.assertIsNone(self.blocked(self.bash(d, cmd)), cmd)
+        for cmd in ("git commit -m x && git push", "git commit -m 'a; b'; git push", "echo \"$(git push)\"", "echo `git push`",
+                    "(cd x; git push)", "git commit -m x &\ngit push", "cat <<EOF\nhi\nEOF\ngit push"):
+            self.assertIn("push", self.blocked(self.bash(d, cmd)) or "", cmd)
+
     def test_push_and_workflow_and_pr_gates(self):
         d = project()
         run = make_run(d, G1="approve", G2="done", G3="commit-for-me")

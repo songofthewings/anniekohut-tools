@@ -66,7 +66,7 @@ A block is a decision to ask or to choose another path, not something to work ar
 
 ### Known limits of the guards
 
-- **Reads text only.** The gate guard sees the command string. A commit or push hidden in a script, an alias, a function or shell expansion is not seen. Commands inside `bash -c '...'`, `eval`, `$(...)` and after `sudo`/`env` are looked at, on a best-effort basis.
+- **Reads text only.** The gate guard sees the command string. A commit or push hidden in a script, an alias, a function or shell expansion is not seen. The command line is split the way a shell would: quoted text, comments and heredoc bodies are data (a commit message that mentions `git push` is not a push), while `$(...)`, backticks, `bash -c '...'`, `eval` and commands after `sudo`/`env` are looked at, on a best-effort basis.
 - **Shell writes are not seen.** The docs guard covers Write, Edit, NotebookEdit and Confluence tools. `echo > docs/x.md` through Bash passes.
 - **Active run means:** not finished, not stopped, and `state.json` updated in the last 24 hours. A run left open for longer stops being guarded; a run stopped with `stop` is never guarded.
 - **Docs only.** Files other than `.md`, `.mdx`, `.rst` and `.adoc` are never checked. `README.md` is a documentation file: it is blocked unless `docs.write` lists it.

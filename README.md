@@ -61,7 +61,7 @@ More: [`plugins/sdlc/README.md`](plugins/sdlc/README.md) describes the plugin, a
 
 ## Maintaining
 
-After cloning, run `scripts/install-hooks.sh` once. It enables `.githooks/pre-commit`, which reminds you to bump a plugin's `version` in `plugin.json` when you commit changes users receive (skills, agents, hooks, scripts, presets, schema, templates, style guides). Users only get an update when that number changes. At the prompt you can bump patch or minor, commit anyway, or abort; `SKIP_VERSION_CHECK=1 git commit ...` skips it once. Without a terminal (for example a commit made by Claude) it prints the reminder and does not block.
+After cloning, run `scripts/install-hooks.sh` once. It enables `.githooks/pre-commit`, which reminds you to bump a plugin's `version` in `plugin.json` when you commit changes users receive (skills, agents, hooks, scripts, presets, schema, templates, style guides). Users only get an update when that number changes. At the prompt you can bump patch or minor, commit anyway, or abort; `SKIP_VERSION_CHECK=1 git commit ...` skips it once. A bump is always staged so it is part of the same commit; a version you changed by hand but did not stage is staged for you. Without a terminal (for example a commit made by Claude) it prints the reminder and does not block. For `git commit <paths>` it cannot stage anything, so it refuses (exit 1) when a bump is missing or not included; add the manifest to the paths or use `SKIP_VERSION_CHECK=1`.
 
 ## Author
 
