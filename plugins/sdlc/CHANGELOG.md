@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Plan: choose an implementation option first
+- Before it writes `plan.md`, the `plan` step prints 2 to 5 implementation options as formatted markdown (what, files, pros, cons, effort; the recommended one first) and asks which to plan: one of the options, or the user's own text. The count follows the size from `assess`: S exactly 2, M 2 or 3, L 3 or 4, XL up to 5; options must differ in design and are never padded. Decisions from `challenge.md` bind every option, and unresolved ones are not assumed. A user-written option is checked against the requirements and the challenge decisions, then planned as written. The choice and the rejected options are recorded under `## Approach`. A replan asks again only when its cause changes the design. G1 then approves the plan for the chosen option. The dialog holds four entries at most, so with five options the fifth is chosen by typing its letter.
+
 ### G1 shows the plan summary above the question
 - The plan summary is now a markdown block (heading, bold labels, bullets, a "More details" line with the absolute path of `plan.md`) that the driver prints as normal text, not in a code fence, immediately before the G1 question, and never again after it. The step no longer prints it itself, so it is not shown twice or lost above the dialog. The question stays three short lines. The "Type something" and "Chat about this" entries are added by the dialog and cannot be removed from the plugin. `gates.md` says a question without the details above it is a defect. Also fixed a wrong cross-reference in the plan skill ("see step review").
 

@@ -42,10 +42,12 @@ The flow stops at gates (plan approval, review triage, commit, deploy, pull requ
 /sdlc:run --resume             # continue at the same gate
 ```
 
-Run only some steps, for example verify, review and commit what you already have:
+Run only some steps, for example verify, review and commit what you already have. Steps are named by alias (`analyze`, `challenge`, `research`, `assess`, `plan`, `implement`, `verify`, `review`, `commit`, `deploy-decision`, `deploy`, `pr`, `autotest-guide`, `report`); a number also works but is a position that shifts when steps change:
 
 ```
-/sdlc:run "ship my changes" --from 6 --to 8
+/sdlc:run "add retry to the importer" --from verify --to commit
+/sdlc:run ABC-123 --to plan                      # stop at the plan gate
+/sdlc:run "add retry" --skip research,challenge  # drop skippable steps
 ```
 
 To try it from a local checkout without installing: `claude --plugin-dir <path_to_base_dir>/plugins/sdlc`.

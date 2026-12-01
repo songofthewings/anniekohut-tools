@@ -56,7 +56,7 @@ Steps are identified by their **alias** (the enum `Step` in `scripts/state.py`);
 | 2 | `challenge` | `sdlc:challenge` | Skippable (`--skip challenge`) for trivial changes. Asks the user to decide what the requirements leave open; never assumes. |
 | 3 | `research` | `sdlc:research` | Skippable. |
 | 4 | `assess` | `sdlc:assess` | Always. |
-| 5 | `plan` | `sdlc:plan` | Always. Ends at gate G1. |
+| 5 | `plan` | `sdlc:plan` | Always. First asks the user to choose among 2 to 5 implementation options (or write their own), then writes the plan. Ends at gate G1. |
 | 6 | `implement` | `sdlc:implement` | Always. Asks about the branch first. Delegates by size. |
 | 7 | `verify` | `sdlc:verify` | Always. Up to 3 fix attempts, then asks the user. |
 | 8 | `review` | `sdlc:review` | Skippable (`--skip review`). Ends at gate G2. Fixes accepted at G2 are rebuilt and retested by `verify`. |

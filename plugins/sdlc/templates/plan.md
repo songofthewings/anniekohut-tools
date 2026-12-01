@@ -22,7 +22,12 @@ Result: {size}. Rationale: <one or two sentences>.
 
 ## Approach
 
-<Short description of the design and the alternatives rejected.>
+Chosen: <letter and name of the option the user picked, or their own option as written>.
+
+<Short description of the design.>
+
+Considered and not chosen:
+- <Option letter and name>: <why not>
 
 ## Tasks
 
