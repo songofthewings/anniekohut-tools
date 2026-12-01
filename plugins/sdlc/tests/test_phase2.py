@@ -60,7 +60,7 @@ class RunTests(unittest.TestCase):
         self.assertEqual(cli("resume", "--run", run)[0], 0)
         self.assertEqual(cli("next", "--run", run)[1]["gate"], "G1")
         cli("gate", "--run", run, "--gate", "G1", "--decision", "approve")
-        self.assertEqual(cli("next", "--run", run)[1]["step"], "implement")
+        self.assertEqual(cli("next", "--run", run)[1]["step"], "branch")
         hist = state.load(run)["gates"]["G1"]["history"]
         self.assertEqual([h["decision"] for h in hist], ["stop", "approve"])
 
@@ -124,7 +124,7 @@ class RunTests(unittest.TestCase):
 
     def test_revise_plan_resets_steps_and_gates(self):
         run = self.new()
-        self.finish(run, "analyze", "challenge", "research", "assess", "plan", "implement", "verify", "review")
+        self.finish(run, "analyze", "challenge", "research", "assess", "plan", "branch", "implement", "verify", "review")
         cli("gate", "--run", run, "--gate", "G1", "--decision", "approve")
         cli("revise-plan", "--run", run)
         st = state.load(run)
@@ -184,6 +184,11 @@ class RunTests(unittest.TestCase):
         self.assertEqual(cli("next", "--run", run)[1]["step"], "research")
         self.assertEqual(cli("show", "--run", run)[0], 0)
 
+    def test_branch_step_comes_after_plan_and_before_implement(self):
+        order = state.ORDER
+        self.assertEqual((order.index("plan") + 1, order.index("branch") + 1), (order.index("branch"), order.index("implement")))
+        self.assertFalse(state.STEPS["branch"][1])  # not skippable
+
     def test_aliases_are_the_stable_names(self):
         self.assertEqual(sorted(state.ORDER), sorted(state.STEPS))
         self.assertEqual(sorted(st.value for st in state.Step), sorted(state.ORDER))
@@ -196,11 +201,11 @@ class RunTests(unittest.TestCase):
                 state.resolve_step(bad)
 
     def test_number_and_alias_are_interchangeable_in_cli(self):
-        run = self.new("--from", "6", "--to", "report")
+        run = self.new("--from", "7", "--to", "report")
         steps = state.load(run)["steps"]
         self.assertEqual(steps["plan"]["status"], "skipped")
         self.assertEqual(steps["implement"]["status"], "pending")
-        self.assertEqual(cli("step", "--run", run, "--step", "6", "--status", "done")[0], 0)
+        self.assertEqual(cli("step", "--run", run, "--step", "7", "--status", "done")[0], 0)
         self.assertEqual(state.load(run)["steps"]["implement"]["status"], "done")
         self.assertEqual(cli("new", "--plans-dir", self.plans, "--title", "x", "--from", "pr", "--to", "plan")[0], 1)
 

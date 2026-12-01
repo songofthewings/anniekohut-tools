@@ -39,6 +39,7 @@ class Step(enum.Enum):
     RESEARCH = "research"
     ASSESS = "assess"
     PLAN = "plan"
+    BRANCH = "branch"
     IMPLEMENT = "implement"
     VERIFY = "verify"
     REVIEW = "review"
@@ -51,7 +52,7 @@ class Step(enum.Enum):
 
 
 # The order the steps run in. Insert or split a step here; nothing else depends on positions.
-FLOW = [Step.ANALYZE, Step.CHALLENGE, Step.RESEARCH, Step.ASSESS, Step.PLAN, Step.IMPLEMENT, Step.VERIFY,
+FLOW = [Step.ANALYZE, Step.CHALLENGE, Step.RESEARCH, Step.ASSESS, Step.PLAN, Step.BRANCH, Step.IMPLEMENT, Step.VERIFY,
         Step.REVIEW, Step.COMMIT, Step.DEPLOY_DECISION, Step.DEPLOY, Step.PR, Step.AUTOTEST_GUIDE, Step.REPORT]
 
 # alias: (skill that runs it, skippable, gate that follows the step or None)
@@ -61,6 +62,7 @@ STEPS = {
     Step.RESEARCH.value: ("research", True, None),
     Step.ASSESS.value: ("assess", False, None),
     Step.PLAN.value: ("plan", False, "G1"),
+    Step.BRANCH.value: ("branch", False, None),
     Step.IMPLEMENT.value: ("implement", False, None),
     Step.VERIFY.value: ("verify", False, None),
     Step.REVIEW.value: ("review", True, "G2"),

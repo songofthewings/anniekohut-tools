@@ -396,7 +396,7 @@ class ReportTests(unittest.TestCase):
         self.assertIn("F3 tracked in ABC-9", items)
         self.assertIn("Step deploy-decision was skipped", items)
         self.assertIn("aaaaaaaaa", text)
-        self.assertIn("| 14 | report | done | this report |", text)
+        self.assertIn("| %d | report | done | this report |" % (state.position("report")), text)
 
 
 class DryRunScenario(unittest.TestCase):

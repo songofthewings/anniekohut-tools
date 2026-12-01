@@ -57,15 +57,16 @@ Steps are identified by their **alias** (the enum `Step` in `scripts/state.py`);
 | 3 | `research` | `sdlc:research` | Skippable. |
 | 4 | `assess` | `sdlc:assess` | Always. |
 | 5 | `plan` | `sdlc:plan` | Always. First asks the user to choose among 2 to 5 implementation options (or write their own), then writes the plan. Ends at gate G1. |
-| 6 | `implement` | `sdlc:implement` | Always. Asks about the branch first. Delegates by size. |
-| 7 | `verify` | `sdlc:verify` | Always. Up to 3 fix attempts, then asks the user. |
-| 8 | `review` | `sdlc:review` | Skippable (`--skip review`). Ends at gate G2. Fixes accepted at G2 are rebuilt and retested by `verify`. |
-| 9 | `commit` | `sdlc:commit` | Always. Ends at gate G3. |
-| 10 | `deploy-decision` | `sdlc:deploy` | Skippable. Skipped with `deploy` when there is no deploy provider. Ends at gate G4. |
-| 11 | `deploy` | `sdlc:deploy --watch` | Runs only after G4 = `deploy`. A failure or timeout stops for the user; never retried silently. |
-| 12 | `pr` | `sdlc:pr` | Skippable (`--skip pr`, no remote, no `gh`). Ends at gate G5. |
-| 13 | `autotest-guide` | `sdlc:autotest-guide` | Skippable; skipped when `autotests.location` is `none`. Ends at gate G6. |
-| 14 | `report` | `sdlc:report` | Always. Writes `report.md` and lists open items. |
+| 6 | `branch` | `sdlc:branch` | Always. Asks where the changes go, creates and switches to the branch, before any code is touched. |
+| 7 | `implement` | `sdlc:implement` | Always. Refuses to start without the branch. Delegates by size. |
+| 8 | `verify` | `sdlc:verify` | Always. Up to 3 fix attempts, then asks the user. |
+| 9 | `review` | `sdlc:review` | Skippable (`--skip review`). Ends at gate G2. Fixes accepted at G2 are rebuilt and retested by `verify`. |
+| 10 | `commit` | `sdlc:commit` | Always. Ends at gate G3. |
+| 11 | `deploy-decision` | `sdlc:deploy` | Skippable. Skipped with `deploy` when there is no deploy provider. Ends at gate G4. |
+| 12 | `deploy` | `sdlc:deploy --watch` | Runs only after G4 = `deploy`. A failure or timeout stops for the user; never retried silently. |
+| 13 | `pr` | `sdlc:pr` | Skippable (`--skip pr`, no remote, no `gh`). Ends at gate G5. |
+| 14 | `autotest-guide` | `sdlc:autotest-guide` | Skippable; skipped when `autotests.location` is `none`. Ends at gate G6. |
+| 15 | `report` | `sdlc:report` | Always. Writes `report.md` and lists open items. |
 
 Invoke a step with the Skill tool, passing the run folder as the argument, for example `Skill(skill: "sdlc:analyze", args: "<run>")`. If the Skill tool is not available, read the step's `SKILL.md` and follow it yourself.
 

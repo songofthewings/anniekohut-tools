@@ -35,7 +35,8 @@ Read-only. Print the reference below. With a topic in `$ARGUMENTS` (a command na
 | `/sdlc:challenge` | Step `challenge`, right after `analyze`. Challenges the requirements: asks you to decide what the acceptance criteria leave open (for a new DB role: migration, existing role, grants, who may create it; with Jira: a ticket for the DB change review and its prefix). Never assumes. Writes `challenge.md`. | `<run-folder>` | `/sdlc:challenge docs/plans/ABC-123-retry` |
 | `/sdlc:assess` | Step `assess`. Size S, M, L or XL with the reason. | `<run-folder>` | `/sdlc:assess docs/plans/ABC-123-retry` |
 | `/sdlc:plan` | Step `plan`. First offers 2 to 5 implementation options (2 when the change is small) and asks you to pick one or write your own; then `plan.md` with tasks, files, agents and acceptance criteria; a replan appends a revision. Then gate G1. | `<run-folder>` | `/sdlc:plan docs/plans/ABC-123-retry` |
-| `/sdlc:implement` | Step `implement`. Asks about the branch, then builds and writes tests, delegated by size (S inline, M agents, L worktree slices, XL refused). | `<run-folder>` | `/sdlc:implement docs/plans/ABC-123-retry` |
+| `/sdlc:branch` | Step `branch`, after the plan is approved and before any code changes. Asks whether to create a new branch from the current one or stay, creates and switches to it, and records it. | `<run-folder>` | `/sdlc:branch docs/plans/ABC-123-retry` |
+| `/sdlc:implement` | Step `implement`. Needs the branch (runs `branch` first if missing), then builds and writes tests, delegated by size (S inline, M agents, L worktree slices, XL refused). | `<run-folder>` | `/sdlc:implement docs/plans/ABC-123-retry` |
 | `/sdlc:verify` | Step `verify`. Build, tests and lint; up to 3 fix attempts, then asks you. Alone with no run: one check of the working tree. | `[run-folder]` | `/sdlc:verify` |
 | `/sdlc:review` | Step `review`. Four lenses plus an adversarial pass, `review.md`. Alone: reviews the current diff, a branch or a PR. | `[run-folder]`; `--triage` decide per finding (fix, accept, add to PR comment, ticket, dismiss); `--target diff\|branch:<name>\|pr:<n>`; `--post` post to the PR after you confirm | `/sdlc:review`<br>`/sdlc:review --target pr:12` |
 | `/sdlc:commit` | Step `commit`. Lists exactly the files and message for gate G3, then commits them or records yours. Never pushes. | `<run-folder>`; `--execute` after G3 | `/sdlc:commit docs/plans/ABC-123-retry --execute` |
@@ -56,21 +57,22 @@ Step commands take a run folder. Normally `/sdlc:run` calls them for you; call o
 | 3 | `research` | Research | research | none | yes |
 | 4 | `assess` | Complexity | assess | none | no |
 | 5 | `plan` | Plan | plan | **G1** approve / adjust / stop | no |
-| 6 | `implement` | Implement and unit tests | implement | none | no |
-| 7 | `verify` | Build and test | verify | none (3 attempts) | no |
-| 8 | `review` | Code review | review | **G2** done / loop-to-plan / stop | yes |
-| 9 | `commit` | Commit | commit | **G3** commit-for-me / user-commits / stop | no |
-| 10 | `deploy-decision` | Deploy decision | deploy | **G4** deploy / no / stop | yes |
-| 11 | `deploy` | Deploy and watch | deploy --watch | none | only if deploy-decision is no |
-| 12 | `pr` | Pull request | pr | **G5** create-pr / no / stop; when the branch already has an open PR: update-pr / new-branch-pr / stop | yes |
-| 13 | `autotest-guide` | Autotest guide | autotest-guide | **G6** proceed / no / stop | yes |
-| 14 | `report` | Done report | report | none | no |
+| 6 | `branch` | Create and switch to the branch | branch | none | no |
+| 7 | `implement` | Implement and unit tests | implement | none | no |
+| 8 | `verify` | Build and test | verify | none (3 attempts) | no |
+| 9 | `review` | Code review | review | **G2** done / loop-to-plan / stop | yes |
+| 10 | `commit` | Commit | commit | **G3** commit-for-me / user-commits / stop | no |
+| 11 | `deploy-decision` | Deploy decision | deploy | **G4** deploy / no / stop | yes |
+| 12 | `deploy` | Deploy and watch | deploy --watch | none | only if deploy-decision is no |
+| 13 | `pr` | Pull request | pr | **G5** create-pr / no / stop; when the branch already has an open PR: update-pr / new-branch-pr / stop | yes |
+| 14 | `autotest-guide` | Autotest guide | autotest-guide | **G6** proceed / no / stop | yes |
+| 15 | `report` | Done report | report | none | no |
 
 Steps are named by alias. The `#` is only the current position in the flow and shifts when a step is added or split, so scripts, hooks and notes should use the alias; numbers are still accepted.
 
 ## Gates
 
-A gate is where the run stops and you decide. `adjust` redoes the step with your note. `stop` ends the session; `/sdlc:run --resume` asks the same gate again. `loop-to-plan` appends a plan revision and reruns `plan`, `implement`, `verify` and `review`. Commit, deploy and PR actions refuse to run unless their gate is recorded. G3, G4 and G5 always ask, even with `--yolo-gates`.
+A gate is where the run stops and you decide. `adjust` redoes the step with your note. `stop` ends the session; `/sdlc:run --resume` asks the same gate again. `loop-to-plan` appends a plan revision and reruns `plan`, `implement`, `verify` and `review` (the branch stays). Commit, deploy and PR actions refuse to run unless their gate is recorded. G3, G4 and G5 always ask, even with `--yolo-gates`.
 
 ## Running only some steps
 

@@ -154,7 +154,7 @@ class RosterTests(unittest.TestCase):
         self.assertEqual(len(msgs), 4)
 
     def test_numeric_hook_keys_and_trigger_steps_warn_and_still_resolve(self):
-        cfg = sdlclib.loads("extensions:\n  step_hooks: { before_6: [\"run:x\"], before_implement: [\"run:y\"] }\n  triggers: [{ paths: [\"a\"], agent: \"p:x\", steps: [6] }]\n")
+        cfg = sdlclib.loads("extensions:\n  step_hooks: { before_7: [\"run:x\"], before_implement: [\"run:y\"] }\n  triggers: [{ paths: [\"a\"], agent: \"p:x\", steps: [7] }]\n")
         levels = [(p[0], p[1]) for p in roster.check_hook_keys(cfg)]
         self.assertEqual(sorted(l for l, _ in levels), ["warn", "warn"])
         hooks = roster.step_hooks(cfg, "implement", "before", [])

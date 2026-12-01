@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Branch step before any code change
+- New step `sdlc:branch` (alias `branch`, between `plan` and `implement`, not skippable). It asks whether to create a new branch from the current one or stay, creates and switches to it, saves the baseline of unrelated uncommitted files and records the branch in state, all before any code, test or config file is touched. A resumed run checks that the recorded branch is the checked-out one and stops on a mismatch. `implement` no longer asks about the branch: it checks the recorded branch before its first edit and runs `branch` itself when none is recorded (a run started at `implement`, or a run created before this step existed, which has the step recorded as skipped). Positions after `plan` shift by one; use aliases.
+
 ### Plan: choose an implementation option first
 - Before it writes `plan.md`, the `plan` step prints 2 to 5 implementation options as formatted markdown (what, files, pros, cons, effort; the recommended one first) and asks which to plan: one of the options, or the user's own text. The count follows the size from `assess`: S exactly 2, M 2 or 3, L 3 or 4, XL up to 5; options must differ in design and are never padded. Decisions from `challenge.md` bind every option, and unresolved ones are not assumed. A user-written option is checked against the requirements and the challenge decisions, then planned as written. The choice and the rejected options are recorded under `## Approach`. A replan asks again only when its cause changes the design. G1 then approves the plan for the chosen option. The dialog holds four entries at most, so with five options the fifth is chosen by typing its letter.
 

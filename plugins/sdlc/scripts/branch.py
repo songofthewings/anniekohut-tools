@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Branch helpers for the implement step. Stdlib only. Prints JSON.
+"""Branch helpers for the branch step (before any code change). Stdlib only. Prints JSON.
 
   info   --project DIR                       current branch, HEAD sha, dirty files
   name   --pattern P --type T --key K --title TITLE   render a branch name from the pattern

@@ -1,6 +1,6 @@
 ---
 name: implement
-description: The `implement` step of the SDLC flow. Implements the approved plan.md and writes unit tests, delegating by size: S in the main session, M to an implementer and a test-writer subagent, L as parallel slices in isolated worktrees followed by an integration pass, XL not at all (recommends splitting). First asks whether to create a new branch from the current one or stay on it. Normally called by /sdlc:run after plan approval.
+description: The `implement` step of the SDLC flow. Implements the approved plan.md and writes unit tests, delegating by size: S in the main session, M to an implementer and a test-writer subagent, L as parallel slices in isolated worktrees followed by an integration pass, XL not at all (recommends splitting). Requires the branch created by the `branch` step (runs it first if missing). Normally called by /sdlc:run after plan approval.
 argument-hint: "<run-folder>"
 allowed-tools: Bash(python3 -I *), Bash(git *), Read, Write, Edit, Grep, Glob, AskUserQuestion, Agent
 ---
@@ -15,19 +15,12 @@ Read `plan.md` (every revision; later revisions supersede earlier tasks), `requi
 
 If size is **XL**: do not implement. Mark the step failed with the note "XL: split into tickets", tell the user why, and stop. (The plan should already recommend the split; offer `/sdlc:plan` to revise it into a first slice.)
 
-## 5.2 Branch (ask the user)
+## 5.2 Branch check (before any change)
 
-Skip this section if `state.json` already has a `branch` (resumed run).
-
-1. `python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/branch.py" info --project "$PWD"` gives the current branch and uncommitted files.
-2. Ask with `AskUserQuestion`: "Where should the changes go?" with options:
-   - **Create a new branch from `<current>` (Recommended)**
-   - Stay on `<current>`
-   If the current branch is the base branch (`vcs.base_branch`) and the user chooses to stay, say that commits will land directly on it and ask once more to confirm.
-3. If a new branch: choose a type (`fix` if the requirements describe a defect, otherwise `feat`; `chore`, `docs`, `refactor` or `test` when clearly so), then
-   `python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/branch.py" name --pattern "<tickets.branch_pattern>" --type <type> --key <ticket or run key> --title "<title>"` and `git switch -c <name>`. Uncommitted changes move with you; that is fine.
-4. If there are uncommitted files already, tell the user they are unrelated to this run and will be kept out of the commit later. Save the baseline: `python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/branch.py" snapshot --project "$PWD" --run <run>`.
-5. Record the branch: `state.py set --run <run> branch=<name>` (the current branch name when staying).
+The `branch` step has already created the branch and recorded it in `state.json`. Before the first edit, check `state.py show --run <run>` has a `branch` and that `git branch --show-current` equals it.
+- No branch recorded (the run started at `implement`, or an older run): run `Skill(skill: "sdlc:branch", args: "<run>")` first, and continue only when it finishes.
+- A different branch is checked out: stop and ask the user (switch back, or record the current one); do not edit anything.
+- Do not change any code, test or config file, in the main session or in a subagent, until this check passes. Subagents and worktree slices start from the branch's HEAD.
 
 ## 5.3 Build the task graph
 
