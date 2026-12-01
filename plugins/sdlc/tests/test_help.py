@@ -1,10 +1,14 @@
 """/sdlc:help must list every skill and every flag a skill declares. Run: python3 -I plugins/sdlc/tests/test_help.py"""
 import os
 import re
+import sys
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SKILLS = os.path.join(ROOT, "skills")
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+
+import state  # noqa: E402
 
 
 def read(path):
@@ -29,7 +33,6 @@ class HelpTests(unittest.TestCase):
                 self.assertIn(flag, self.help, "%s: %s" % (name, flag))
 
     def test_every_step_script_name_in_flow(self):
-        import state
         for n, alias in enumerate(state.ORDER, 1):
             self.assertRegex(self.help, r"\| %d \| `%s` \|" % (n, alias))
 
