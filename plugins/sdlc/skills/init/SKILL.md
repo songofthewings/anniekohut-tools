@@ -71,7 +71,7 @@ Ask "Where may the framework read and write docs?" with these options, in this o
 Also offer extra read sources, for example `jira:epic-links`.
 
 Then ask about the plans directory (`docs.local.plans`, the run folders with requirements, plan, review and report): "Should the run folders be tracked in git?" with options:
-1. **Track in git (Recommended)**: the readable `.md` files of each run are committed with the change (step 8 lists them for you to confirm), so reviewers and later runs can see the plan and review. State and machine files are never committed. Sets `docs.local.plans_in_git: true`.
+1. **Track in git (Recommended)**: the readable `.md` files of each run are committed with the change (the `commit` step lists them for you to confirm), so reviewers and later runs can see the plan and review. State and machine files are never committed. Sets `docs.local.plans_in_git: true`.
 2. **Keep local, add to .gitignore**: the folder stays on this machine only. The script adds `<plans>/` to `.gitignore` (under a marker comment) and sets `docs.local.plans_in_git: false`. Choose this when the repo should not carry process files, or the plans contain internal details.
 Offer to switch later with `/sdlc:init --section docs`; switching back removes only the entry this tool added.
 
@@ -132,14 +132,15 @@ Show the resulting `deploy` block before moving on and let the user correct it. 
 
 ## Step 6. Conventions
 
-Show `git.commit_samples` and the detected `git.commit_style` for information, then ask two questions. The recommended option is fixed and does not depend on detection:
+Show `git.commit_samples` and the detected `git.commit_style` for information, then ask three questions. The recommended option is fixed and does not depend on detection:
 
 1. **Commit message style**: options in this order:
    - **ticket-prefix (Recommended)**: `PROJ-123: message` (use the first configured ticket prefix in the example, `PROJ` if none).
    - conventional: `feat(scope): message`.
    - plain: `Message`.
    Set `_commit_style` to the choice.
-2. **Base branch**: options **main (Recommended)**, then the detected branch if it differs from `main`, then "Other". Set `vcs.base_branch`.
+2. **Commit message format**: options **short (Recommended)** (subject plus at most one short sentence of body) and full (free body). Set `vcs.commit_format`. Short matches the one-line commits most projects already use.
+3. **Base branch**: options **main (Recommended)**, then the detected branch if it differs from `main`, then "Other". Set `vcs.base_branch`.
 
 If the user picks `ticket-prefix` and step 2 left no tracker or prefixes, ask for a tracker and prefixes now (go back to step 2's questions), because the template uses `{key}`. Do not leave the combination "ticket-prefix, no tracker" without telling the user.
 
@@ -155,7 +156,7 @@ Answers key: `review` (the whole block: `styleguides`, `tools`, `adversarial_pas
 
 ## Step 8. Autotests
 
-Ask where the automated tests of the deployed product live, options in this order: **none (Recommended when unsure)**, in this repository (`path:<dir>`, check that the directory exists), in another repository (`repo:<owner/name>`). Step 12 writes a guide for the autotest developer from this location; the framework only reads it. Ask whether access is read-only (default yes, keep it).
+Ask where the automated tests of the deployed product live, options in this order: **none (Recommended when unsure)**, in this repository (`path:<dir>`, check that the directory exists), in another repository (`repo:<owner/name>`). The `autotest-guide` step writes a guide for the autotest developer from this location; the framework only reads it. Ask whether access is read-only (default yes, keep it).
 
 Answers key: `autotests` (`location`, `read_only`).
 
@@ -172,7 +173,7 @@ Show them as a short table (reference, kind, one-line description); the core `sd
 Ask:
 1. **Roster mode**: **auto (Recommended)** (every discovered agent and skill may be used by the planner, chosen by its description) or manual (only the core agents and the ones named in this config).
 2. **Triggers**, for each custom agent the user wants attached: which paths it owns (globs such as `**/migrations/**`; `**` crosses folders, `*` stays in one), and at which steps: **5 and 7 (Recommended)** (implementation and review), only 5, only 7, or other step numbers. A trigger agent is always preferred over a core agent for tasks that touch its paths. Suggest paths from the agent's description or file when it names some; never invent them.
-3. **Step hooks**, optional: something to run before or after a step. Offer examples ("run my `release-notes` skill after step 8", "run a script before step 5") and keys `before_N` / `after_N` for N from 1 to 13. Each entry is either a roster reference (`project:<name>`, `user:<name>`, `<plugin>:<name>`) or `run:<shell command>`. Warn that `run:` commands execute in the user's shell and are committed with the config, so reviewers of the config see them. Skip when the user has none.
+3. **Step hooks**, optional: something to run before or after a step. Offer examples ("run my `release-notes` skill after `commit`", "run a script before `implement`") and keys `before_<step>` / `after_<step>`, where `<step>` is a step alias (`analyze`, `challenge`, `research`, `assess`, `plan`, `implement`, `verify`, `review`, `commit`, `deploy-decision`, `deploy`, `pr`, `autotest-guide`, `report`). Do not offer numbers: they shift when steps change. Each entry is either a roster reference (`project:<name>`, `user:<name>`, `<plugin>:<name>`) or `run:<shell command>`. Warn that `run:` commands execute in the user's shell and are committed with the config, so reviewers of the config see them. Skip when the user has none.
 
 Answers key: `extensions` (`roster`, `triggers`, `step_hooks`; the whole block). `tickets` and `review.extra_reviewers` are other sections. Every reference must exist: validate with `roster.py check --project "$PWD"` after writing, and fix or drop unresolved ones.
 

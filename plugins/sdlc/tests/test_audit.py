@@ -48,7 +48,7 @@ class ClaudeMdTests(unittest.TestCase):
     def test_oversized_and_absolute_paths_and_secret(self):
         d = project()
         body = "# Commands\n`pytest -q`\n" + "\n".join("line number %d about something" % i for i in range(230))
-        body += "\nsee /Users/bob/code\napi_key = abcdefghijklmnop1234\n"
+        body += "\nsee /Users/example/code\napi_key = abcdefghijklmnop1234\n"
         write(d, "CLAUDE.md", body)
         warns = " | ".join(wheres(run(d)[0], "warn"))
         self.assertIn("over 200", warns)
@@ -152,7 +152,7 @@ class ConfluenceTests(unittest.TestCase):
 
     def test_link_without_enabling(self):
         d = project()
-        write(d, "CLAUDE.md", "# Docs\nSee https://x.atlassian.net/wiki/spaces/ENG/overview\n" + "filler line here\n" * 6)
+        write(d, "CLAUDE.md", "# Docs\nSee https://example.atlassian.net/wiki/spaces/ENG/overview\n" + "filler line here\n" * 6)
         res, _ = run(d, deep=True)
         self.assertTrue(any("not enabled" in m for m in wheres(res, "info")))
 

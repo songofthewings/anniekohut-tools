@@ -4,45 +4,105 @@
 A run lives in `<plans_dir>/<TICKET>-<slug>/` and keeps its state in `state.json`.
 
 Commands (all take --run DIR except new/list):
-  new   --plans-dir D (--ticket KEY | none) --title T [--source S] [--from N] [--to N] [--skip 2,9] [--branch B]
+  new   --plans-dir D (--ticket KEY | none) --title T [--source S] [--from STEP] [--to STEP] [--skip STEP,STEP] [--branch B]
   show  --run DIR
   next  --run DIR                      what to do now: a step, a pending gate, or done/stopped
-  step  --run DIR --step N --status pending|running|done|skipped|failed [--note T]
+  step  --run DIR --step STEP --status pending|running|done|skipped|failed [--note T]
   gate  --run DIR --gate G1 --decision approve|adjust|stop|skip|... [--note T]
   set   --run DIR key=value ...        top-level fields: size, branch, pr_url, deploy_run_id, title
   add   --run DIR --field commits --value SHA
-  revise-plan --run DIR                bump plan revision; steps 4-7 and gates G1/G2 run again (review loop 7 -> 4)
+  revise-plan --run DIR                bump plan revision; steps plan..review and gates G1/G2 run again (review loop)
   resume --run DIR                     clear the stopped flag; the gate that stopped the run asks again
-  attempt --run DIR [--reset]          count a verify attempt (step 6); prints the new count. --reset sets it to 0
+  attempt --run DIR [--reset]          count a verify attempt (step verify); prints the new count. --reset sets it to 0
   list  --plans-dir D [--all]          runs in a plans dir, newest first
+STEP is an alias (see Step below), or a number: the position in the current flow (1 = first). Aliases are the stable
+names: state.json, config and docs use them; a number shifts when a step is added or split.
 Exit codes: 0 ok, 1 invalid state or usage, 2 not found.
 """
 import argparse
 import datetime
+import enum
 import json
 import os
 import re
 import sys
 import tempfile
 
-STATE_VERSION = 1
+STATE_VERSION = 2
 
-# n: (name, skill, skippable, gate that follows the step or None)
+
+class Step(enum.Enum):
+    """Step aliases. The value is the alias used in state.json, config, hooks and on the command line.
+    Never reuse an alias for a different step; add a new member instead. Order is NOT defined here (see FLOW)."""
+    ANALYZE = "analyze"
+    CHALLENGE = "challenge"
+    RESEARCH = "research"
+    ASSESS = "assess"
+    PLAN = "plan"
+    IMPLEMENT = "implement"
+    VERIFY = "verify"
+    REVIEW = "review"
+    COMMIT = "commit"
+    DEPLOY_DECISION = "deploy-decision"
+    DEPLOY = "deploy"
+    PR = "pr"
+    AUTOTEST_GUIDE = "autotest-guide"
+    REPORT = "report"
+
+
+# The order the steps run in. Insert or split a step here; nothing else depends on positions.
+FLOW = [Step.ANALYZE, Step.CHALLENGE, Step.RESEARCH, Step.ASSESS, Step.PLAN, Step.IMPLEMENT, Step.VERIFY,
+        Step.REVIEW, Step.COMMIT, Step.DEPLOY_DECISION, Step.DEPLOY, Step.PR, Step.AUTOTEST_GUIDE, Step.REPORT]
+
+# alias: (skill that runs it, skippable, gate that follows the step or None)
 STEPS = {
-    1: ("requirements", "analyze", False, None),
-    2: ("research", "research", True, None),
-    3: ("assess", "assess", False, None),
-    4: ("plan", "plan", False, "G1"),
-    5: ("implement", "implement", False, None),
-    6: ("verify", "verify", False, None),
-    7: ("review", "review", True, "G2"),
-    8: ("commit", "commit", False, "G3"),
-    9: ("deploy-decision", "deploy", True, "G4"),
-    10: ("deploy-watch", "deploy", True, None),
-    11: ("pull-request", "pr", True, "G5"),
-    12: ("autotest-guide", "autotest-guide", True, "G6"),
-    13: ("report", "report", False, None),
+    Step.ANALYZE.value: ("analyze", False, None),
+    Step.CHALLENGE.value: ("challenge", True, None),
+    Step.RESEARCH.value: ("research", True, None),
+    Step.ASSESS.value: ("assess", False, None),
+    Step.PLAN.value: ("plan", False, "G1"),
+    Step.IMPLEMENT.value: ("implement", False, None),
+    Step.VERIFY.value: ("verify", False, None),
+    Step.REVIEW.value: ("review", True, "G2"),
+    Step.COMMIT.value: ("commit", False, "G3"),
+    Step.DEPLOY_DECISION.value: ("deploy", True, "G4"),
+    Step.DEPLOY.value: ("deploy", True, None),
+    Step.PR.value: ("pr", True, "G5"),
+    Step.AUTOTEST_GUIDE.value: ("autotest-guide", True, "G6"),
+    Step.REPORT.value: ("report", False, None),
 }
+ORDER = [st.value for st in FLOW]
+assert set(ORDER) == set(STEPS) and len(ORDER) == len(STEPS)
+REPLAN_STEPS = [Step.PLAN.value, Step.IMPLEMENT.value, Step.VERIFY.value, Step.REVIEW.value]  # run again after a plan revision
+
+# state_version 1 keyed steps by number. Frozen: never edit, it only describes old state files.
+LEGACY_NUMBERS = {1: "analyze", 2: "research", 3: "assess", 4: "plan", 5: "implement", 6: "verify", 7: "review",
+                  8: "commit", 9: "deploy-decision", 10: "deploy", 11: "pr", 12: "autotest-guide", 13: "report",
+                  14: "challenge"}
+
+
+def position(alias):
+    """1-based position of a step in the current flow."""
+    return ORDER.index(alias) + 1
+
+
+def resolve_step(token):
+    """An alias or a number (position in the current flow) to an alias. Raises StateError."""
+    if isinstance(token, Step):
+        return token.value
+    text = str(token).strip().lower()
+    if text in STEPS:
+        return text
+    if text.isdigit() and 1 <= int(text) <= len(ORDER):
+        return ORDER[int(text) - 1]
+    raise StateError("unknown step %r (use an alias: %s; or a position 1-%d)" % (token, ", ".join(ORDER), len(ORDER)))
+
+
+def in_range(st, alias):
+    first, last = st["range"]
+    return ORDER.index(first) <= ORDER.index(alias) <= ORDER.index(last)
+
+
 GATE_DECISIONS = {
     "G1": {"approve", "adjust", "stop"},
     "G2": {"done", "loop-to-plan", "stop"},
@@ -76,10 +136,7 @@ def slugify(text, limit=40):
 def parse_steps(spec):
     out = set()
     for part in filter(None, (spec or "").split(",")):
-        n = int(part)
-        if n not in STEPS:
-            raise StateError("unknown step %d" % n)
-        out.add(n)
+        out.add(resolve_step(part))
     return out
 
 
@@ -95,9 +152,26 @@ def load(run):
         raise FileNotFoundError("no state.json in %s" % run)
     except ValueError as exc:
         raise StateError("state.json is not valid JSON: %s" % exc)
+    if st.get("state_version") == 1:
+        migrate_v1(st)
     if st.get("state_version") != STATE_VERSION:
         raise StateError("unsupported state_version %r" % st.get("state_version"))
     return st
+
+
+def migrate_v1(st):
+    """Version 1 keyed steps and the range by number. Convert in memory; the next save writes version 2."""
+    steps = {}
+    for key, val in st.get("steps", {}).items():
+        alias = LEGACY_NUMBERS.get(int(key)) if str(key).isdigit() else key
+        if alias in STEPS:
+            steps[alias] = val
+    for alias in ORDER:  # a run created before a step existed does not run it
+        steps.setdefault(alias, {"status": "skipped", "note": "run created before this step existed"})
+    st["steps"] = steps
+    first, last = st.get("range", [1, 13])
+    st["range"] = [LEGACY_NUMBERS.get(first, ORDER[0]), LEGACY_NUMBERS.get(last, ORDER[-1])]
+    st["state_version"] = STATE_VERSION
 
 
 def save(run, st):
@@ -109,9 +183,11 @@ def save(run, st):
     os.replace(tmp, path_of(run))  # atomic: a crash never leaves a half-written state
 
 
-def new_run(plans_dir, ticket, title, source=None, first=1, last=13, skip=(), branch=None):
-    if first > last:
-        raise StateError("--from must not exceed --to")
+def new_run(plans_dir, ticket, title, source=None, first=None, last=None, skip=(), branch=None):
+    first = resolve_step(first or ORDER[0])
+    last = resolve_step(last or ORDER[-1])
+    if ORDER.index(first) > ORDER.index(last):
+        raise StateError("--from must not come after --to")
     key = ticket or "RUN-" + datetime.datetime.now().strftime("%Y%m%d-%H%M")
     folder = "%s-%s" % (re.sub(r"[^A-Za-z0-9#_-]", "", key).lstrip("#") or "RUN", slugify(title))
     run = os.path.join(plans_dir, folder)
@@ -119,13 +195,14 @@ def new_run(plans_dir, ticket, title, source=None, first=1, last=13, skip=(), br
         raise StateError("a run already exists at %s: resume it instead" % run)
     os.makedirs(run, exist_ok=True)
     steps = {}
-    for n, (name, _skill, skippable, _gate) in STEPS.items():
-        if n < first or n > last or n in skip:
+    for n in ORDER:
+        skippable = STEPS[n][1]
+        if ORDER.index(n) < ORDER.index(first) or ORDER.index(n) > ORDER.index(last) or n in skip:
             if n in skip and not skippable:
-                raise StateError("step %d (%s) cannot be skipped" % (n, name))
-            steps[str(n)] = {"status": "skipped", "note": "not in range" if n not in skip else "skipped by request"}
+                raise StateError("step %s cannot be skipped" % n)
+            steps[n] = {"status": "skipped", "note": "not in range" if n not in skip else "skipped by request"}
         else:
-            steps[str(n)] = {"status": "pending"}
+            steps[n] = {"status": "pending"}
     st = {"state_version": STATE_VERSION, "ticket": ticket, "title": title, "slug": slugify(title),
           "source": source or title, "created": now(), "updated": now(), "range": [first, last],
           "branch": branch, "size": None, "plan_revision": 1, "steps": steps, "gates": {},
@@ -135,13 +212,12 @@ def new_run(plans_dir, ticket, title, source=None, first=1, last=13, skip=(), br
 
 
 def set_step(st, n, status, note=None):
-    if n not in STEPS:
-        raise StateError("unknown step %d" % n)
+    n = resolve_step(n)
     if status not in STATUSES:
         raise StateError("bad status %r" % status)
-    if status == "skipped" and not STEPS[n][2]:
-        raise StateError("step %d (%s) cannot be skipped" % (n, STEPS[n][0]))
-    cur = st["steps"][str(n)]
+    if status == "skipped" and not STEPS[n][1]:
+        raise StateError("step %s cannot be skipped" % n)
+    cur = st["steps"].setdefault(n, {"status": "skipped", "note": "run created before this step existed"})
     if status == "running" and "started" not in cur:
         cur["started"] = now()
     if status in ("done", "skipped", "failed"):
@@ -158,9 +234,9 @@ def record_gate(st, gate, decision, note=None):
         raise StateError("unknown gate %r" % gate)
     if decision not in GATE_DECISIONS[gate]:
         raise StateError("gate %s accepts: %s" % (gate, ", ".join(sorted(GATE_DECISIONS[gate]))))
-    step = next(n for n, v in STEPS.items() if v[3] == gate)
-    if st["steps"][str(step)]["status"] not in ("done", "skipped"):
-        raise StateError("gate %s comes after step %d, which is not finished" % (gate, step))
+    step = next(n for n, v in STEPS.items() if v[2] == gate)
+    if st["steps"][step]["status"] not in ("done", "skipped"):
+        raise StateError("gate %s comes after step %s, which is not finished" % (gate, step))
     entry = {"decision": decision, "at": now()}
     if note:
         entry["note"] = note
@@ -177,16 +253,18 @@ def record_gate(st, gate, decision, note=None):
 def next_action(st):
     if st.get("stopped"):
         return {"action": "stopped", "reason": "a gate decision was 'stop'"}
-    for n in sorted(STEPS):
-        step = st["steps"][str(n)]
+    for n in ORDER:
+        step = st["steps"].get(n)
+        if step is None:
+            continue
         status = step["status"]
         if status == "failed":
-            return {"action": "failed", "step": n, "name": STEPS[n][0], "note": step.get("note")}
+            return {"action": "failed", "step": n, "position": position(n), "note": step.get("note")}
         if status in ("pending", "running"):
-            return {"action": "step", "step": n, "name": STEPS[n][0], "skill": STEPS[n][1],
+            return {"action": "step", "step": n, "position": position(n), "skill": STEPS[n][0],
                     "resumed": status == "running"}
-        gate = STEPS[n][3]
-        if gate and status == "done" and st["range"][0] <= n <= st["range"][1]:
+        gate = STEPS[n][2]
+        if gate and status == "done" and in_range(st, n):
             decision = st["gates"].get(gate, {}).get("decision")
             if decision not in PASSING[gate]:
                 return {"action": "gate", "gate": gate, "after_step": n,
@@ -199,7 +277,7 @@ def summary(run, st):
     return {"run": run, "ticket": st["ticket"], "title": st["title"], "size": st["size"],
             "plan_revision": st["plan_revision"], "next": nxt, "branch": st.get("branch"),
             "verify_attempts": st.get("verify_attempts", 0),
-            "steps": {n: st["steps"][str(n)]["status"] for n in sorted(STEPS)},
+            "steps": {n: st["steps"][n]["status"] for n in ORDER if n in st["steps"]},
             "gates": {g: v.get("decision") for g, v in st["gates"].items()},
             "updated": st["updated"]}
 
@@ -230,10 +308,10 @@ def main(argv=None):
     ap.add_argument("--title")
     ap.add_argument("--source")
     ap.add_argument("--branch")
-    ap.add_argument("--from", dest="first", type=int, default=1)
-    ap.add_argument("--to", dest="last", type=int, default=13)
+    ap.add_argument("--from", dest="first", default=None)
+    ap.add_argument("--to", dest="last", default=None)
     ap.add_argument("--skip", default="")
-    ap.add_argument("--step", type=int)
+    ap.add_argument("--step")
     ap.add_argument("--status")
     ap.add_argument("--gate")
     ap.add_argument("--decision")
@@ -290,8 +368,8 @@ def main(argv=None):
                     st["stopped"] = False
                 elif a.command == "revise-plan":
                     st["plan_revision"] += 1
-                    for n in range(4, 8):  # plan, implement, verify, review run again
-                        if st["steps"][str(n)]["status"] != "skipped":
+                    for n in REPLAN_STEPS:  # plan, implement, verify, review run again
+                        if st["steps"][n]["status"] != "skipped":
                             set_step(st, n, "pending", "plan revision %d" % st["plan_revision"])
                     for g in ("G1", "G2"):
                         st["gates"].pop(g, None)

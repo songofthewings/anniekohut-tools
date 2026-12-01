@@ -135,7 +135,7 @@ def check_command_tools(project, config):
     """Warn when the program behind build, test or lint commands cannot be found.
 
     Looks at the first word of each command (PATH, wrapper such as ./mvnw, or tools: in config.local.yaml) and at
-    the module for `python3 -m <module>` commands, so a missing pytest is found before verify (step 6) stops.
+    the module for `python3 -m <module>` commands, so a missing pytest is found before verify stops.
     """
     cmds = (config.get("build") or {}).get("commands") or {}
     local = local_tools(project)
@@ -158,7 +158,7 @@ def check_command_tools(project, config):
                             "fix": "brew install python"})
             elif run([first, "-m", mod, "--version"])[0] != 0 and run([first, "-c", "import " + mod])[0] != 0:
                 out.append({"level": "warn", "where": where,
-                            "message": "Python module '%s' is not installed for %s: %s will stop" % (mod, first, "verify (step 6)" if name != "lint" else "lint"),
+                            "message": "Python module '%s' is not installed for %s: %s will stop" % (mod, first, "verify" if name != "lint" else "lint"),
                             "fix": FIX_HINTS.get(mod, "python3 -m pip install %s" % mod)})
             else:
                 out.append({"level": "ok", "where": "python module %s" % mod, "message": "installed for %s" % first})
@@ -181,7 +181,7 @@ def check_command_tools(project, config):
             found = bool(shutil.which(first))
         if not found:
             out.append({"level": "warn", "where": where,
-                        "message": "'%s' is not on PATH and no local path is configured: %s will stop" % (first, "verify (step 6)" if name != "lint" else "lint"),
+                        "message": "'%s' is not on PATH and no local path is configured: %s will stop" % (first, "verify" if name != "lint" else "lint"),
                         "fix": FIX_HINTS.get(base, "run /sdlc:init --section build and give the %s location" % base)})
     return out
 

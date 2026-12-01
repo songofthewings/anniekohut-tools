@@ -177,15 +177,15 @@ class AttemptTests(unittest.TestCase):
 
     def test_failed_verify_blocks_then_reopens(self):
         plans = tempfile.mkdtemp()
-        run = call(state, "new", "--plans-dir", plans, "--title", "t", "--ticket", "A-1", "--from", "5")[1]["run"]
-        call(state, "step", "--run", run, "--step", "6", "--status", "failed", "--note", "3 attempts used")
+        run = call(state, "new", "--plans-dir", plans, "--title", "t", "--ticket", "A-1", "--from", "implement")[1]["run"]
+        call(state, "step", "--run", run, "--step", "verify", "--status", "failed", "--note", "3 attempts used")
         nxt = call(state, "next", "--run", run)[1]
-        self.assertEqual((nxt["action"], nxt["step"]), ("step", 5))  # step 5 still pending
-        call(state, "step", "--run", run, "--step", "5", "--status", "done")
+        self.assertEqual((nxt["action"], nxt["step"]), ("step", "implement"))  # implement still pending
+        call(state, "step", "--run", run, "--step", "implement", "--status", "done")
         nxt = call(state, "next", "--run", run)[1]
-        self.assertEqual((nxt["action"], nxt["step"], nxt["note"]), ("failed", 6, "3 attempts used"))
-        call(state, "step", "--run", run, "--step", "6", "--status", "pending")
-        self.assertEqual(call(state, "next", "--run", run)[1]["step"], 6)
+        self.assertEqual((nxt["action"], nxt["step"], nxt["note"]), ("failed", "verify", "3 attempts used"))
+        call(state, "step", "--run", run, "--step", "verify", "--status", "pending")
+        self.assertEqual(call(state, "next", "--run", run)[1]["step"], "verify")
 
 
 if __name__ == "__main__":

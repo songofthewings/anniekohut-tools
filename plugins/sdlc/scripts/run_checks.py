@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the configured build, test and lint commands for step 6 (verify). Stdlib only.
+"""Run the configured build, test and lint commands for the verify step. Stdlib only.
 
 Usage: python3 -I run_checks.py --project DIR [--run RUN_DIR --attempt N] [--only build,test,lint] [--timeout SEC]
 

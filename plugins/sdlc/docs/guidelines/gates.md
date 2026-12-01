@@ -11,6 +11,7 @@ Ask with `AskUserQuestion`: one question, 2 to 4 options, the recommended option
 The dialog shows the question in bold, as one block, with no formatting, so long text there is hard to read. The chat above it renders markdown. Use each for what it does well:
 
 1. **In the chat, before the question: the details, formatted.** Print a short markdown block: a heading, bullets or a small table, the key facts in bold, file paths in backticks, and the **absolute path** of the file with the full details on its own last line ("Full plan: `/abs/path/plan.md`"). Keep it to what the person needs to decide: for a plan, what changes, the approach, the tasks, the main risk; for a commit, the files and the message; for a PR, title, base and head; for review findings, a table of ID, severity, location, title and fix.
+   Print the block as plain markdown in your reply, never inside a code fence, and print it in the same turn immediately before calling `AskUserQuestion`, even when an earlier step already showed it. If the block is missing when you are about to ask, stop and print it first; a question without the details above it is a defect.
 2. **In the dialog: a short question that still stands alone**, because the dialog can cover or hide what was printed before. At most three short lines, each on its own line:
    - line 1: the decision as a clear question ("Approve this plan?", "How should this change reach review?");
    - line 2: the one or two facts that matter, in plain words ("Size S, 2 tasks. Output goes to stderr only; stdout and exit codes stay as they are.");
@@ -43,7 +44,7 @@ The state file keeps the full history of decisions with timestamps. A gate can o
 - G5 depends on the branch: with no open PR the options are `create-pr`, `no`, `stop`; when the branch already has an open PR they are `update-pr` (push the new commits, refresh the PR title and description, previous text saved in the run folder), `new-branch-pr` (new branch with the new commits, stacked PR into the existing PR branch; only when commits exist that are not on that branch yet), and `stop`. `create-pr` is never offered when a PR exists.
 - `adjust` reopens the gated step. Redo it with the user's note, then ask again.
 - `stop` ends the run for now. The run folder keeps everything, and `/sdlc:run --resume` continues at the same gate.
-- `loop-to-plan` (G2) runs `state.py revise-plan`, which appends a revision to `plan.md` and reruns steps 4 to 7. Never overwrite earlier plan text.
+- `loop-to-plan` (G2) runs `state.py revise-plan`, which appends a revision to `plan.md` and reruns steps `plan` to `review`. Never overwrite earlier plan text.
 
 ## Autonomy
 

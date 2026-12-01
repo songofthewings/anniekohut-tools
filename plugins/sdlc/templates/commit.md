@@ -1,5 +1,5 @@
 {{SUBJECT_FORMAT}}
 
-<Body: what changed and why, wrapped at 72 columns. Omit if the subject says it all.>
+<One short sentence on why, 100 characters max. Omit if the subject says it all.>
 
 {{TICKET_FOOTER}}

@@ -1,23 +1,23 @@
 ---
 name: pr
-description: Step 11 of the SDLC flow. Drafts the pull request (title and body from the project's PR template) for gate G5. When the branch already has an open PR, the choices are to update that PR (new commits plus a refreshed description) or to open a stacked PR from a new branch. After G5 it pushes, opens or updates the PR, and posts the AI review comment file if the review produced one, labelled as an AI review. Never pushes or opens a PR before G5. Normally called by /sdlc:run.
+description: The `pr` step of the SDLC flow. Drafts the pull request (title and body from the project's PR template) for gate G5. When the branch already has an open PR, the choices are to update that PR (new commits plus a refreshed description) or to open a stacked PR from a new branch. After G5 it pushes, opens or updates the PR, and posts the AI review comment file if the review produced one, labelled as an AI review. Never pushes or opens a PR before G5. Normally called by /sdlc:run.
 argument-hint: "<run-folder> [--execute]"
 allowed-tools: Bash(python3 -I *), Bash(git *), Bash(gh *), Read, Write, Edit, Grep, Glob, AskUserQuestion
 ---
 
-# Step 11: pull request
+# Step `pr`
 
 Helpers: `pr.py` under `${CLAUDE_PLUGIN_ROOT}/scripts/`, run with `python3 -I`. Add `--dry-run` to see commands without running them.
 
 ## 11.1 Prepare (no `--execute`)
 
-1. `state.py step --run <run> --step 11 --status running`. If the project has no GitHub remote (`git remote -v`) or `gh` is not installed, mark the step skipped with the reason and stop.
+1. `state.py step --run <run> --step pr --status running`. If the project has no GitHub remote (`git remote -v`) or `gh` is not installed, mark the step skipped with the reason and stop.
 2. Write `<run>/pr.md`: line 1 is the title (include the ticket key when the project uses prefixes; check with `pr.py check --title "<t>" --key <key>`), then a blank line, then the body from `vcs.pr_template` (the repo's own `.github/pull_request_template.md` if the config points there, else `${CLAUDE_PLUGIN_ROOT}/templates/pr.md`). Fill every section from the run files: summary from `requirements.md`, changes from `plan.md` and the commits, testing from `verify.md` (real results), review notes from `review.md` (accepted findings, tickets created). Do not leave placeholders.
 3. If `<run>/review-pr-comment.md` exists, note in `pr.md` below the body (outside the PR text, under a line `---- driver notes ----`) that it will be posted as a separate comment, and show the user its first lines.
 4. Check for an open PR from this branch: `git fetch origin <branch>` (read only; ignore a failure), then `pr.py existing --project "$PWD" --branch <branch>`. If an open PR exists, record it right away so the report knows about it whatever G5 decides: `state.py set --run <run> pr_url=<url>`. Put the result in `pr.md` under the driver notes: `existing PR: #N <url> "<title>"` or `existing PR: none`, `unpushed commits: <n>`, and the `options` list it printed.
    - **No open PR:** the draft is for a new PR. G5 options: `create-pr`, `no`, `stop`.
    - **An open PR exists:** write the draft title and body so they describe the **whole** PR, not only this run: read the PR's current title and body from the `existing` output and merge this change into them (keep what is still true, add this change under its own lines in Changes and Testing, update the summary). Also keep a second, short draft that describes only this change, for a stacked PR. G5 options: `update-pr` (Recommended), `new-branch-pr` only if `new_branch_possible` is true (otherwise the `note` says why it cannot be offered), and `stop`. Do not offer `create-pr`: GitHub refuses a second PR from the same branch.
-5. Mark step 11 done and show title, base and head branch, and the body. The driver asks G5: first a formatted block in the chat (title, base and head, the body as markdown, the existing PR if any), then a short question that ends with the absolute path of `pr.md`.
+5. Mark step `pr` done and show title, base and head branch, and the body. The driver asks G5: first a formatted block in the chat (title, base and head, the body as markdown, the existing PR if any), then a short question that ends with the absolute path of `pr.md`.
 
 ## 11.2 Execute (`--execute`, after G5)
 

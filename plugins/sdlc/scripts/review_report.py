@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Findings file helpers for step 7 (review). Stdlib only. Prints JSON.
+"""Findings file helpers for the review step. Stdlib only. Prints JSON.
 
   render --findings F.json --out review.md   render review.md from a findings file
   tally  --findings F.json                    counts by severity, lens, verification and decision

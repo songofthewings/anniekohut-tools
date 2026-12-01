@@ -1,15 +1,15 @@
 ---
 name: assess
-description: Step 3 of the SDLC flow. Scores the complexity of a run with the framework rubric and assigns size S, M, L or XL with a rationale, which determines how implementation is delegated. The result is stored in state and shown at the plan gate. Normally called by /sdlc:run.
+description: The `assess` step of the SDLC flow. Scores the complexity of a run with the framework rubric and assigns size S, M, L or XL with a rationale, which determines how implementation is delegated. The result is stored in state and shown at the plan gate. Normally called by /sdlc:run.
 argument-hint: "<run-folder>"
 allowed-tools: Bash(python3 -I *), Read, Write, Grep, Glob
 ---
 
-# Step 3: assess
+# Step `assess`
 
 Input: a run folder in `$ARGUMENTS`.
 
-1. Read `requirements.md` and `research.md` (if it exists). Mark running: `state.py step --run <run> --step 3 --status running`.
+1. Read `requirements.md` and `research.md` (if it exists). Mark running: `state.py step --run <run> --step assess --status running`.
 2. Score each factor 0 (none), 1 (some) or 2 (significant), with one line of evidence each:
    - modules or layers touched
    - schema or data change
@@ -28,5 +28,5 @@ Input: a run folder in `$ARGUMENTS`.
    | 11 to 14 | XL | recommend splitting into tickets; decide at the plan gate |
 
    Override by one size only with a stated reason (for example, any factor scored 2 for security raises the size by one).
-4. Store it: `state.py set --run <run> size=<S|M|L|XL>`. Keep the table and rationale in your reply for step 4; the plan skill writes them into `plan.md`.
-5. Mark done: `state.py step --run <run> --step 3 --status done`.
+4. Store it: `state.py set --run <run> size=<S|M|L|XL>`. Keep the table and rationale in your reply for step `plan`; the plan skill writes them into `plan.md`.
+5. Mark done: `state.py step --run <run> --step assess --status done`.

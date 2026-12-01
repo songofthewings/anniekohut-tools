@@ -3,7 +3,7 @@
 
   plan    --project DIR [--run RUN] [--exclude-run-docs]   files this work changed, and what was left out and why.
           With docs.local.plans_in_git (the default) the run folder's .md files are included; state and machine files never are.
-  check   --message-file F [--key KEY] [--style ticket-prefix|conventional|plain]   validate a commit message
+  check   --message-file F [--key KEY] [--style ticket-prefix|conventional|plain] [--format short|full]   validate a commit message
   commit  --project DIR --run RUN --files A B ... --message-file F [--dry-run]
           stage exactly those files and commit; needs gate G3 = commit-for-me; records the SHA in state.json
   record  --project DIR --run RUN                          user committed themselves (G3 = user-commits):
@@ -72,7 +72,7 @@ def plan(project, run=None, exclude_run_docs=False):
             "on_base_branch": bool(base) and info.get("branch") == base, "empty": not files}
 
 
-def check_message(text, key=None, style="plain"):
+def check_message(text, key=None, style="plain", fmt="short"):
     problems = []
     lines = text.splitlines()
     subject = lines[0] if lines else ""
@@ -84,6 +84,12 @@ def check_message(text, key=None, style="plain"):
         problems.append("subject ends with a period")
     if len(lines) > 1 and lines[1].strip():
         problems.append("line 2 must be blank (subject, blank line, body)")
+    if fmt == "short":
+        body = [l.strip() for l in lines[2:] if l.strip() and not re.match(r"^[A-Za-z][A-Za-z-]*: \S", l.strip())]
+        if len(body) > 1:
+            problems.append("short format: body must be one sentence on one line (%d lines)" % len(body))
+        elif body and len(body[0]) > 100:
+            problems.append("short format: body is %d characters (max 100)" % len(body[0]))
     if style == "ticket-prefix" and key and not subject.startswith(key):
         problems.append("subject must start with %s" % key)
     if style == "conventional" and not re.match(r"^(feat|fix|chore|docs|refactor|test|perf|build|ci|style)(\([^)]+\))?!?: \S", subject):
@@ -138,6 +144,7 @@ def main(argv=None):
     ap.add_argument("--message-file")
     ap.add_argument("--key")
     ap.add_argument("--style", default="plain", choices=["ticket-prefix", "conventional", "plain"])
+    ap.add_argument("--format", default="short", choices=["short", "full"])
     ap.add_argument("--exclude-run-docs", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args(argv)
@@ -146,7 +153,7 @@ def main(argv=None):
             out = plan(a.project, a.run, a.exclude_run_docs)
         elif a.command == "check":
             with open(a.message_file, encoding="utf-8") as fh:
-                problems = check_message(fh.read(), a.key, a.style)
+                problems = check_message(fh.read(), a.key, a.style, a.format)
             out = {"ok": not problems, "problems": problems}
         elif a.command == "commit":
             if not a.message_file:

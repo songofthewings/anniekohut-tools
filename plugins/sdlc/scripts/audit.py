@@ -162,7 +162,7 @@ def complexity_findings(facts):
         msg += "; %d commits by %d author(s) in 90 days" % (facts["commits_90d"], facts["authors_90d"])
     out = [finding("info", "complexity", msg), finding("info", "complexity", TIER_ADVICE[facts["tier"]])]
     if facts["test_to_source"] is not None and facts["loc"] > 2000 and facts["test_to_source"] < 0.1:
-        out.append(finding("warn", "complexity", "test code is %d%% of source code: verify (step 6) has little to catch regressions with"
+        out.append(finding("warn", "complexity", "test code is %d%% of source code: verify has little to catch regressions with"
                            % int(facts["test_to_source"] * 100), "consider the sdlc:test-writer agent for new code"))
     return out
 

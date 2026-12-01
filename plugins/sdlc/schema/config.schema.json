@@ -113,6 +113,7 @@
       "properties": {
         "base_branch": { "type": "string", "pattern": "\\S" },
         "commit_template": { "type": ["string", "null"] },
+        "commit_format": { "enum": ["short", "full"] },
         "pr_template": { "type": ["string", "null"] }
       }
     },
@@ -164,7 +165,7 @@
             "properties": {
               "paths": { "type": "array", "minItems": 1, "items": { "type": "string" } },
               "agent": { "type": "string", "pattern": "^[A-Za-z0-9._-]+:[A-Za-z0-9._-]+$" },
-              "steps": { "type": "array", "items": { "type": "integer", "minimum": 1 } }
+              "steps": { "type": "array", "items": { "type": ["string", "integer"] } }
             }
           }
         },

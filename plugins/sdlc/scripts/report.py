@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Step 13 helper (done report). Stdlib only.
+"""Report step helper (done report). Stdlib only.
 
   render --run RUN [--out FILE]   collect state.json, review counts and the files of the run into report.md
                                   (default <run>/report.md) and print a JSON summary with the open items.
@@ -18,7 +18,7 @@ import review_report  # noqa: E402
 import shiplib  # noqa: E402
 import state  # noqa: E402
 
-FILES = ["requirements.md", "research.md", "plan.md", "implement.md", "verify.md", "review.md",
+FILES = ["requirements.md", "challenge.md", "research.md", "plan.md", "implement.md", "verify.md", "review.md",
          "review-pr-comment.md", "autotest-guide.md"]
 
 
@@ -31,14 +31,16 @@ def collect(run):
         with open(fpath, encoding="utf-8") as fh:
             findings = json.load(fh)
     open_items = []
-    for n, (name, _s, _sk, _g) in state.STEPS.items():
-        step = st["steps"][str(n)]
+    for n in state.ORDER:
+        step = st["steps"].get(n)
+        if step is None:
+            continue
         if step["status"] == "skipped":
-            open_items.append("Step %d (%s) was skipped%s" % (n, name, ": " + step["note"] if step.get("note") else ""))
+            open_items.append("Step %s was skipped%s" % (n, ": " + step["note"] if step.get("note") else ""))
         elif step["status"] == "failed":
-            open_items.append("Step %d (%s) failed: %s" % (n, name, step.get("note") or "no note"))
-        elif step["status"] == "pending" and st["range"][0] <= n <= st["range"][1]:
-            open_items.append("Step %d (%s) did not run" % (n, name))
+            open_items.append("Step %s failed: %s" % (n, step.get("note") or "no note"))
+        elif step["status"] == "pending" and state.in_range(st, n):
+            open_items.append("Step %s did not run" % n)
     tally = None
     if findings:
         tally = review_report.tally(findings)
@@ -65,12 +67,14 @@ def render(run):
              "- Deploy run: %s" % (st.get("deploy_run_id") or "none"),
              "- Pull request: %s" % (st.get("pr_url") or "none"), "", "## Steps", "",
              "| # | Step | Status | Note |", "|---|---|---|---|"]
-    for n in sorted(state.STEPS):
-        s = steps[str(n)]
+    for n in state.ORDER:
+        if n not in steps:
+            continue
+        s = steps[n]
         status, note = s["status"], s.get("note", "")
-        if n == 13 and status in ("pending", "running"):
+        if n == "report" and status in ("pending", "running"):
             status, note = "done", "this report"  # the report is written before the step is marked done
-        lines.append("| %d | %s | %s | %s |" % (n, state.STEPS[n][0], status, note))
+        lines.append("| %d | %s | %s | %s |" % (state.position(n), n, status, note))
     lines += ["", "## Gates", "", "| Gate | Decision | When |", "|---|---|---|"]
     for g in sorted(st["gates"]):
         lines.append("| %s | %s | %s |" % (g, st["gates"][g].get("decision"), st["gates"][g].get("at", "")))

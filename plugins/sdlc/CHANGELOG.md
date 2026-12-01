@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+### G1 shows the plan summary above the question
+- The plan summary is now a markdown block (heading, bold labels, bullets, a "More details" line with the absolute path of `plan.md`) that the driver prints as normal text, not in a code fence, immediately before the G1 question, and never again after it. The step no longer prints it itself, so it is not shown twice or lost above the dialog. The question stays three short lines. The "Type something" and "Chat about this" entries are added by the dialog and cannot be removed from the plugin. `gates.md` says a question without the details above it is a defect. Also fixed a wrong cross-reference in the plan skill ("see step review").
+
+### Steps are named by alias (state format 2)
+
+> **Do not update the plugin while a run is in progress.** Finish the run (or stop it at a gate) first, then update. Runs started with an older version are converted when a newer version opens them (`state_version` 1 to 2), and after that an older plugin can no longer read them. Run folders and their `.md` files are not changed.
+
+- Steps are identified by an **alias**, not a number: `analyze`, `challenge`, `research`, `assess`, `plan`, `implement`, `verify`, `review`, `commit`, `deploy-decision`, `deploy` (the watch step), `pr`, `autotest-guide`, `report`. The aliases are the enum `Step` in `scripts/state.py` and are never reused for another step; the run order is the separate list `FLOW` there, so adding or splitting a step means a new enum member and one line in `FLOW`.
+- `state.json` keys steps and the run range by alias. `state.py` converts a version 1 file (numeric keys) when it loads it; a step the old run lacked (such as `challenge`) is recorded as skipped.
+- `--from`, `--to`, `--skip`, `state.py --step`, `roster.py --step`, `extensions.step_hooks` keys (`before_<alias>`, `after_<alias>`) and `extensions.triggers[].steps` take aliases. A number is still accepted and means the **position in the current flow** (1 is the first step); it shifts when steps change, so the doctor warns about numeric hook keys and trigger steps. Rename `before_5` to `before_implement` and so on.
+- Output of `state.py next` has `step` (the alias) and `position` instead of a number and `name`; `after_step` of a gate is an alias.
+- The help table, run skill and every step skill refer to steps by alias. The `Check my setup` row of the help's start table, which had the adopt command spliced into it, is fixed.
+
+### Requirements challenge step
+- New step `sdlc:challenge` (alias `challenge`, runs right after `analyze`). The new agent `sdlc:requirements-challenger` reads the requirements and the repo (read-only) and lists what the acceptance criteria leave undecided; the skill asks you to decide each point with `AskUserQuestion` and never fills a gap with an assumption. Unanswered points go to `Unresolved` and the plan must not assume them. For a database role it always asks: is a migration needed, does the role exist, does it already have grants, which role may create roles and grant, and where the credential lives.
+- With Jira connected and a database change in play it asks whether a ticket is needed for the review of the change and which project prefix it gets (never guessed), drafts it from the ticket template and creates it only after you confirm the draft.
+- Writes `challenge.md` (`templates/challenge.md`); `plan` reads it. Skippable with `--skip challenge`.
+
+### Short commit format (default)
+- New `vcs.commit_format`: `short` (default when unset) or `full`. Short means a subject (72 characters max) plus at most one short sentence of body (100 characters max, optional); footer lines such as `Refs:` do not count. `full` keeps the free body. `/sdlc:init` asks for it in the conventions step (short recommended) and renders `templates/commit.md` (short) or `templates/commit-full.md`. `commit.py check --format short|full` enforces it and `/sdlc:commit` passes it.
+
 ### Doctor: Claude-usage audit
 - `/sdlc:doctor` now also checks how the project uses Claude (`scripts/audit.py`). Always on: CLAUDE.md exists, is not over 200 lines, has no absolute paths or secrets, and no agent or skill is defined twice. New finding level `info` (a fact or proposal); these findings never change the exit code.
 - `/sdlc:doctor --deep` adds: project complexity tier with advice; CLAUDE.md drift (paths and npm/make/script commands that no longer exist, source folders it never mentions, commits since it was last changed); agent drift (dead paths, files they name changed a lot since); near-duplicate and core-overlapping agents with a recommended action; coverage of frontend, database, infra, security, API, mobile and data areas by agents, with proposed agents and skills and a hint when a covering agent has no trigger; Confluence facts. The doctor skill then compares the Confluence pages with the code through the Atlassian connector (read only).

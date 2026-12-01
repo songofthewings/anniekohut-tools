@@ -7,13 +7,17 @@ The roster is the core agents of this plugin plus the custom agents and skills f
 Commands (all take --project DIR; --home DIR replaces ~ and is used by tests):
   discover                          every agent and skill found, with scope, description and path
   build   --run DIR                 write <run>/roster.json (roster + resolved triggers + step hooks); run start
-  select  --step N [--files A,B | --files-from FILE] [--text T]
+  select  --step STEP [--files A,B | --files-from FILE] [--text T]
                                     agents for a step: `triggered` (config triggers whose paths match; these are always
                                     preferred) and `suggested` (description matches for --text; a hint, never automatic)
-  hooks   --step N --when before|after
+  hooks   --step STEP --when before|after
                                     step hooks configured for that point, each resolved to an agent, a skill or a command
   resolve --ref R [--ref R ...]     how to call each reference: the Agent subagent_type or the Skill name (exit 2 if one is missing)
   check                             problems with roster references in the config (for /sdlc:doctor)
+
+STEP is a step alias (plan, implement, deploy, pr, ...; see state.py) or a number, the position in the current flow.
+Config uses aliases: `step_hooks` keys are `before_<alias>` / `after_<alias>`, trigger `steps` are aliases. Numbers still work
+but shift when steps change, so the doctor warns about them.
 
 References (in triggers, step hooks and review.extra_reviewers) are `<scope>:<name>`: `project:` (.claude/ of the project),
 `user:` (~/.claude/), or a plugin name such as `sdlc:implementer`. A step hook may also be `run:<shell command>`.
@@ -29,11 +33,11 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sdlclib  # noqa: E402
+import state  # noqa: E402
 
 MAX_BYTES = 65536
 REF_RE = re.compile(r"^[A-Za-z0-9._-]+:[A-Za-z0-9._-]+$")
-HOOK_KEY_RE = re.compile(r"^(before|after)_(\d+)$")
-STEP_RANGE = range(1, 14)
+HOOK_KEY_RE = re.compile(r"^(before|after)_([A-Za-z0-9-]+)$")  # before_<alias>; a number is a position in the flow (shifts when steps change)
 STOPWORDS = set("a an and are as at be by for from has have in into is it its of on or that the this to use used when with "
                 "agent agents skill skills code project add change changes new".split())
 
@@ -240,7 +244,7 @@ def match_triggers(cfg, files, step=None):
     out = []
     for t in ((cfg or {}).get("extensions") or {}).get("triggers") or []:
         steps = t.get("steps") or []
-        if step is not None and steps and step not in steps:
+        if step is not None and steps and step not in [state.resolve_step(s) for s in steps]:
             continue
         hit = sorted({f for f in files for p in t.get("paths", []) if glob_match(p, f)})
         if hit:
@@ -273,13 +277,17 @@ def select(cfg, roster, step, files, text=None):
     for m in match_triggers(cfg, files, step):
         e = resolve(m["agent"], roster)
         trig.append(dict(m, found=e is not None, invoke=invocation(e) if e else None))
-    return {"step": step, "triggered": trig, "suggested": suggest(text, roster) if text else []}
+    return {"step": state.resolve_step(step), "triggered": trig, "suggested": suggest(text, roster) if text else []}
 
 
 # ------------------------------------------------------------------ step hooks
 
 def step_hooks(cfg, step, when, roster):
-    items = (((cfg or {}).get("extensions") or {}).get("step_hooks") or {}).get("%s_%d" % (when, step)) or []
+    step = state.resolve_step(step)
+    hooks = ((cfg or {}).get("extensions") or {}).get("step_hooks") or {}
+    items = list(hooks.get("%s_%s" % (when, step)) or [])
+    if "%s_%d" % (when, state.position(step)) in hooks:  # a numeric key is a position in the current flow
+        items += hooks["%s_%d" % (when, state.position(step))]
     out = []
     for raw in items:
         if isinstance(raw, str) and raw.startswith("run:"):
@@ -313,8 +321,16 @@ def check_hook_keys(cfg):
     ext = (cfg or {}).get("extensions") or {}
     for key, items in (ext.get("step_hooks") or {}).items():
         m = HOOK_KEY_RE.match(key)
-        if not m or int(m.group(2)) not in STEP_RANGE:
-            problems.append(("error", "extensions.step_hooks.%s" % key, "key must be before_N or after_N with N from 1 to 13"))
+        alias = None
+        if m:
+            try:
+                alias = state.resolve_step(m.group(2))
+            except state.StateError:
+                pass
+        if not alias:
+            problems.append(("error", "extensions.step_hooks.%s" % key, "key must be before_<step> or after_<step>, step being an alias (%s)" % ", ".join(state.ORDER)))
+        elif m.group(2).isdigit():
+            problems.append(("warn", "extensions.step_hooks.%s" % key, "numbers are positions and shift when steps change; use %s_%s" % (m.group(1), alias)))
         for i, item in enumerate(items or []):
             if item.strip() in ("run:", ""):
                 problems.append(("error", "extensions.step_hooks.%s[%d]" % (key, i), "empty hook"))
@@ -323,8 +339,13 @@ def check_hook_keys(cfg):
                                  "'%s' must be <scope>:<name> or run:<command>" % item))
     for i, t in enumerate(ext.get("triggers") or []):
         for s in t.get("steps") or []:
-            if s not in STEP_RANGE:
-                problems.append(("error", "extensions.triggers[%d].steps" % i, "step %s is not between 1 and 13" % s))
+            try:
+                alias = state.resolve_step(s)
+            except state.StateError:
+                problems.append(("error", "extensions.triggers[%d].steps" % i, "'%s' is not a step alias (%s)" % (s, ", ".join(state.ORDER))))
+                continue
+            if isinstance(s, int):
+                problems.append(("warn", "extensions.triggers[%d].steps" % i, "numbers are positions and shift when steps change; use '%s'" % alias))
     return problems
 
 
@@ -354,7 +375,7 @@ def main(argv=None):
     ap.add_argument("--project", default=".")
     ap.add_argument("--home")
     ap.add_argument("--run")
-    ap.add_argument("--step", type=int)
+    ap.add_argument("--step")
     ap.add_argument("--when", choices=["before", "after"])
     ap.add_argument("--files")
     ap.add_argument("--files-from")
@@ -395,7 +416,7 @@ def main(argv=None):
                 print("--step and --when are required", file=sys.stderr)
                 return 1
             res = step_hooks(cfg, a.step, a.when, roster)
-            emit({"step": a.step, "when": a.when, "hooks": res})
+            emit({"step": state.resolve_step(a.step), "when": a.when, "hooks": res})
             return 2 if any(h["type"] == "missing" for h in res) else 0
         if a.command == "resolve":
             found = [(r, resolve(r, roster)) for r in a.ref]

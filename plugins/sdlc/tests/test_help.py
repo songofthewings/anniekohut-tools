@@ -29,11 +29,12 @@ class HelpTests(unittest.TestCase):
                 self.assertIn(flag, self.help, "%s: %s" % (name, flag))
 
     def test_every_step_script_name_in_flow(self):
-        for n in range(1, 14):
-            self.assertRegex(self.help, r"\| %d \|" % n)
+        import state
+        for n, alias in enumerate(state.ORDER, 1):
+            self.assertRegex(self.help, r"\| %d \| `%s` \|" % (n, alias))
 
     def test_range_examples(self):
-        for example in ("--from 8 --to 11", "--from 6 --to 8", "--from 9 --to 10", "--skip 9,10"):
+        for example in ("--from commit --to pr", "--from verify --to commit", "--from deploy-decision --to deploy", "--skip deploy-decision,deploy"):
             self.assertIn(example, self.help)
 
     def test_reconfigure_section_lists_every_init_section(self):

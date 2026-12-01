@@ -60,10 +60,8 @@ def home():
 def make_run(d, **gates):
     plans = os.path.join(d, "docs", "plans")
     run, st = state.new_run(plans, "ABC-1", "Add thing")
-    for step in range(1, 14):
-        pass
     for g, decision in gates.items():
-        step = next(n for n, v in state.STEPS.items() if v[3] == g)
+        step = next(n for n, v in state.STEPS.items() if v[2] == g)
         state.set_step(st, step, "done")
         state.record_gate(st, g, decision)
     state.save(run, st)
@@ -71,8 +69,8 @@ def make_run(d, **gates):
 
 
 TRIGGER_CFG = ("extensions:\n  roster: auto\n  triggers:\n"
-               "    - { paths: [\"**/migrations/**\"], agent: \"project:db-migration-specialist\", steps: [5, 7] }\n"
-               "  step_hooks: { before_5: [\"run:echo prepare\"], after_6: [\"project:db-migration-specialist\"] }\n"
+               "    - { paths: [\"**/migrations/**\"], agent: \"project:db-migration-specialist\", steps: [implement, review] }\n"
+               "  step_hooks: { before_implement: [\"run:echo prepare\"], after_verify: [\"project:db-migration-specialist\"] }\n"
                "review:\n  extra_reviewers: [\"project:db-migration-specialist\"]\n")
 
 
@@ -124,8 +122,8 @@ class RosterTests(unittest.TestCase):
     def test_triggers_and_steps(self):
         cfg = sdlclib.loads(TRIGGER_CFG)
         files = ["db/migrations/V2.sql", "src/App.java"]
-        self.assertEqual(roster.match_triggers(cfg, files, 5)[0]["files"], ["db/migrations/V2.sql"])
-        self.assertEqual(roster.match_triggers(cfg, files, 6), [])  # trigger limited to steps 5 and 7
+        self.assertEqual(roster.match_triggers(cfg, files, "implement")[0]["files"], ["db/migrations/V2.sql"])
+        self.assertEqual(roster.match_triggers(cfg, files, "verify"), [])  # trigger limited to implement and review
         self.assertEqual(roster.match_triggers(cfg, ["src/App.java"], 5), [])
 
     def test_suggest_needs_two_shared_words_and_skips_core(self):
@@ -140,10 +138,10 @@ class RosterTests(unittest.TestCase):
         d, h = project(TRIGGER_CFG, [("db-migration-specialist", SPECIALIST)]), home()
         cfg = sdlclib.loads(TRIGGER_CFG)
         r = roster.build_roster(d, cfg, h)
-        self.assertEqual(roster.step_hooks(cfg, 5, "before", r)[0], {"raw": "run:echo prepare", "type": "run", "command": "echo prepare"})
-        after = roster.step_hooks(cfg, 6, "after", r)[0]
+        self.assertEqual(roster.step_hooks(cfg, "implement", "before", r)[0], {"raw": "run:echo prepare", "type": "run", "command": "echo prepare"})
+        after = roster.step_hooks(cfg, "verify", "after", r)[0]
         self.assertEqual((after["type"], after["invoke"]["subagent_type"]), ("agent", "db-migration-specialist"))
-        self.assertEqual(roster.step_hooks(cfg, 7, "before", r), [])
+        self.assertEqual(roster.step_hooks(cfg, "review", "before", r), [])
 
     def test_check_refs_and_keys(self):
         d, h = project(), home()
@@ -151,9 +149,17 @@ class RosterTests(unittest.TestCase):
         probs = roster.check_refs(cfg, roster.build_roster(d, cfg, h))
         self.assertEqual({p["level"] for p in probs}, {"warn"})  # agent file missing: three references
         self.assertEqual(len(probs), 3)
-        bad = sdlclib.loads("extensions:\n  step_hooks: { before_20: [\"run:x\"], later: [\"a:b\"], after_5: [\"nocolon\", \"run:\"] }\n")
+        bad = sdlclib.loads("extensions:\n  step_hooks: { before_20: [\"run:x\"], later: [\"a:b\"], after_implement: [\"nocolon\", \"run:\"] }\n")
         msgs = [p[2] for p in roster.check_hook_keys(bad)]
         self.assertEqual(len(msgs), 4)
+
+    def test_numeric_hook_keys_and_trigger_steps_warn_and_still_resolve(self):
+        cfg = sdlclib.loads("extensions:\n  step_hooks: { before_6: [\"run:x\"], before_implement: [\"run:y\"] }\n  triggers: [{ paths: [\"a\"], agent: \"p:x\", steps: [6] }]\n")
+        levels = [(p[0], p[1]) for p in roster.check_hook_keys(cfg)]
+        self.assertEqual(sorted(l for l, _ in levels), ["warn", "warn"])
+        hooks = roster.step_hooks(cfg, "implement", "before", [])
+        self.assertEqual([h["command"] for h in hooks], ["y", "x"])
+        self.assertEqual(len(roster.match_triggers(cfg, ["a"], "implement")), 1)
 
     def test_schema_rejects_bad_refs_and_hook_keys(self):
         base = {"schema": 1, "project": {"name": "x"}}
@@ -162,7 +168,7 @@ class RosterTests(unittest.TestCase):
         bad_key = dict(base, extensions={"step_hooks": {"before_99": ["run:x"]}})
         self.assertTrue([f for f in sdlclib.check_config(bad_key) if f["level"] == "error"])
         good = dict(base, gates={"mode": "strict", "guard": True, "docs_guard": False},
-                    extensions={"triggers": [{"paths": ["a"], "agent": "project:x", "steps": [5]}], "step_hooks": {"after_6": ["run:make"]}})
+                    extensions={"triggers": [{"paths": ["a"], "agent": "project:x", "steps": ["implement"]}], "step_hooks": {"after_verify": ["run:make"]}})
         self.assertEqual([f for f in sdlclib.check_config(good) if f["level"] == "error"], [])
 
     def test_doctor_reports_missing_reference_and_guard_state(self):
@@ -178,12 +184,12 @@ class RosterTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("project:db-migration-specialist", out["custom"])
         self.assertTrue(os.path.isfile(os.path.join(run, "roster.json")))
-        code, out = call(roster, "select", "--project", d, "--home", h, "--step", "5", "--files", "db/migrations/V3.sql")
+        code, out = call(roster, "select", "--project", d, "--home", h, "--step", "implement", "--files", "db/migrations/V3.sql")
         self.assertEqual(code, 0)
         self.assertEqual(out["triggered"][0]["invoke"]["subagent_type"], "db-migration-specialist")
-        code, out = call(roster, "hooks", "--project", d, "--home", h, "--step", "6", "--when", "after")
+        code, out = call(roster, "hooks", "--project", d, "--home", h, "--step", "verify", "--when", "after")
         self.assertEqual(out["hooks"][0]["type"], "agent")
-        code, out = call(roster, "hooks", "--project", project(TRIGGER_CFG), "--home", h, "--step", "6", "--when", "after")
+        code, out = call(roster, "hooks", "--project", project(TRIGGER_CFG), "--home", h, "--step", "verify", "--when", "after")
         self.assertEqual(code, 2)  # reference not found
 
 
@@ -244,9 +250,9 @@ class GuardTests(unittest.TestCase):
         self.assertIn("G4", self.blocked(self.bash(d, "gh workflow run a.yml")))
         self.assertIn("G5", self.blocked(self.bash(d, "gh pr create")))
         st = state.load(run)
-        state.set_step(st, 9, "done")
+        state.set_step(st, "deploy-decision", "done")
         state.record_gate(st, "G4", "deploy")
-        state.set_step(st, 11, "done")
+        state.set_step(st, "pr", "done")
         state.record_gate(st, "G5", "update-pr")
         state.save(run, st)
         self.assertIsNone(self.blocked(self.bash(d, "git push origin b")))
@@ -382,7 +388,7 @@ class InitSectionTests(unittest.TestCase):
 
     def test_extensions_autotests_autonomy(self):
         d = project(agents=[("db-migration-specialist", SPECIALIST)])
-        ext = {"roster": "auto", "triggers": [{"paths": ["**/migrations/**"], "agent": "project:db-migration-specialist", "steps": [5, 7]}],
+        ext = {"roster": "auto", "triggers": [{"paths": ["**/migrations/**"], "agent": "project:db-migration-specialist", "steps": ["implement", "review"]}],
                "step_hooks": {"before_5": ["run:echo go"]}}
         self.assertEqual(self.init(d, {"extensions": ext}, "--section", "extensions")[0], 0)
         self.assertEqual(self.init(d, {"autotests": {"location": "path:./autotests", "read_only": True}}, "--section", "autotests")[0], 0)
@@ -402,7 +408,7 @@ class InitSectionTests(unittest.TestCase):
         with contextlib.redirect_stderr(err):
             code, _ = self.init(d, {"extensions": {"step_hooks": {"before_40": ["run:x"]}}}, "--section", "extensions")
         self.assertEqual(code, 1)
-        self.assertIn("before_N", err.getvalue())
+        self.assertIn("before_<step>", err.getvalue())
 
     def test_defaults_turn_guards_on(self):
         d = tempfile.mkdtemp()
@@ -501,11 +507,11 @@ class EndToEndTests(unittest.TestCase):
         saved = json.load(open(os.path.join(run, "roster.json"), encoding="utf-8"))
         self.assertIn("project:db-migration-specialist", [e["ref"] for e in saved["roster"]])
         # step 5 and 7: the changed migration file selects the specialist; an unrelated file does not
-        for step in (5, 7):
-            code, sel = call(roster, "select", "--project", d, "--home", h, "--step", str(step), "--files", "db/migrations/V9__add_col.sql,src/A.java")
+        for step in ("implement", "review"):
+            code, sel = call(roster, "select", "--project", d, "--home", h, "--step", step, "--files", "db/migrations/V9__add_col.sql,src/A.java")
             self.assertEqual((code, sel["triggered"][0]["agent"]), (0, "project:db-migration-specialist"))
             self.assertEqual(sel["triggered"][0]["files"], ["db/migrations/V9__add_col.sql"])
-        self.assertEqual(call(roster, "select", "--project", d, "--home", h, "--step", "5", "--files", "src/A.java")[1]["triggered"], [])
+        self.assertEqual(call(roster, "select", "--project", d, "--home", h, "--step", "implement", "--files", "src/A.java")[1]["triggered"], [])
         # the guard hooks act on this run
         ev = {"tool_name": "Bash", "cwd": d, "tool_input": {"command": "git commit -m x"}}
         self.assertRaises(guard.Block, guard.check_gate, ev)

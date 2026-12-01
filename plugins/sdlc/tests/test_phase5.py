@@ -59,8 +59,8 @@ def make_run(d):
 
 def gate(run, g, decision):
     st = state.load(run)
-    for n in range(1, 14):
-        st["steps"][str(n)]["status"] = "done"
+    for n in st["steps"]:
+        st["steps"][n]["status"] = "done"
     state.save(run, st)
     st = state.load(run)
     state.record_gate(st, g, decision)
@@ -113,6 +113,11 @@ class CommitTests(unittest.TestCase):
         self.assertTrue(commit.check_message("fix: thing", "ABC-1", "conventional"))  # key missing
         self.assertEqual(commit.check_message("fix(api): thing\n\nRefs: ABC-1", "ABC-1", "conventional"), [])
         self.assertTrue(commit.check_message("{key}: <imperative summary>"))
+        # short format (default): at most one short sentence of body, footers do not count
+        self.assertEqual(commit.check_message("Fix retry\n\nThe API times out under load.\n\nRefs: ABC-1", "ABC-1"), [])
+        self.assertTrue(commit.check_message("Fix retry\n\nOne.\nTwo."))
+        self.assertTrue(commit.check_message("Fix retry\n\n" + "x" * 101))
+        self.assertEqual(commit.check_message("Fix retry\n\nOne.\nTwo.", fmt="full"), [])
 
     def test_commit_refused_without_gate(self):
         d = project()
@@ -366,10 +371,10 @@ class ReportTests(unittest.TestCase):
         d = project()
         run = make_run(d)
         st = state.load(run)
-        for n in range(1, 8):
+        for n in state.ORDER[:state.ORDER.index("review") + 1]:
             state.set_step(st, n, "done")
-        state.set_step(st, 9, "skipped", "no deploy provider")
-        state.set_step(st, 10, "skipped", "no deploy provider")
+        state.set_step(st, "deploy-decision", "skipped", "no deploy provider")
+        state.set_step(st, "deploy", "skipped", "no deploy provider")
         st["commits"].append("a" * 40)
         state.save(run, st)
         findings = {"findings": [
@@ -389,9 +394,9 @@ class ReportTests(unittest.TestCase):
         self.assertIn("F1 [major] t1 accepted without a fix: later", items)
         self.assertIn("F2 is in review-pr-comment.md but no PR was created", items)
         self.assertIn("F3 tracked in ABC-9", items)
-        self.assertIn("Step 9 (deploy-decision) was skipped", items)
+        self.assertIn("Step deploy-decision was skipped", items)
         self.assertIn("aaaaaaaaa", text)
-        self.assertIn("| 13 | report | done | this report |", text)
+        self.assertIn("| 14 | report | done | this report |", text)
 
 
 class DryRunScenario(unittest.TestCase):

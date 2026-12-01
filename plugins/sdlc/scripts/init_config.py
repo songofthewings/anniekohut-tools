@@ -10,6 +10,7 @@ Usage:
 Answers file: JSON, a partial config in the same shape as config.yaml, plus optional keys
   "_local":        mapping written to .sdlc/config.local.yaml (machine-specific values)
   "_commit_style": "ticket-prefix" | "conventional" | "plain" (overrides detection)
+  "vcs": {"commit_format": "short"} (default: subject plus at most one short sentence) | "full" (free body)
 
 Sections (for --section): identity, tracker, docs, build, deploy, conventions, review, autotests, extensions, autonomy.
 An answer for deploy, review, autotests, extensions, gates or models replaces the whole block (it is not merged with detected defaults).
@@ -102,6 +103,7 @@ def build_defaults(facts):
 
     cfg["vcs"] = {"base_branch": git.get("base_branch") or "main",
                   "commit_template": ".sdlc/templates/commit.md",
+                  "commit_format": "short",
                   "pr_template": facts.get("pr_template") or ".sdlc/templates/pr.md"}
 
     cfg["review"] = {"styleguides": {l: "bundled" for l in langs}, "adversarial_pass": True}
@@ -122,8 +124,8 @@ def build_defaults(facts):
 
 # ------------------------------------------------------------------ rendered files
 
-def render_commit_template(style):
-    text = read_text(plugin_path("templates", "commit.md"))
+def render_commit_template(style, fmt="short"):
+    text = read_text(plugin_path("templates", "commit-full.md" if fmt == "full" else "commit.md"))
     subject = {
         "ticket-prefix": "{key}: <imperative summary, 72 characters max>",
         "conventional": "<type>(<scope>): <imperative summary, 72 characters max>",
@@ -199,7 +201,7 @@ def plan_changes(project, cfg, answers, facts, section, force):
     vcs = cfg.get("vcs", {})
     style = answers.get("_commit_style") or facts["git"].get("commit_style", "plain")
     if (not section or section == "conventions") and vcs.get("commit_template") == ".sdlc/templates/commit.md":
-        wanted.append(("commit.md", render_commit_template(style)))
+        wanted.append(("commit.md", render_commit_template(style, vcs.get("commit_format", "short"))))
     if (not section or section == "conventions") and vcs.get("pr_template") == ".sdlc/templates/pr.md":
         wanted.append(("pr.md", read_text(plugin_path("templates", "pr.md"))))
     if not section or section == "conventions":

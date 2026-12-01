@@ -4,7 +4,7 @@ Status: DRAFT · Size: {S|M|L|XL} · Revision: 1
 
 ## Summary
 
-<Five lines at most, for the person approving: what will change and why, the approach in one sentence, the number of tasks, the main risk, anything that needs a decision. This block is what the approval question shows; details follow below.>
+<Markdown, printed as is above the G1 question. Shape: a heading `## Plan summary: <ticket> <title>`; a bold line `**Size · revision · task count**`; bullets with bold labels What, Approach, Tasks (agent and files in backticks), Covers, Decisions from the challenge, Risks and open questions; last line `**More details:** full plan in `<absolute path of plan.md>``. Five bullets of one or two lines each at most.>
 
 ## Complexity assessment
 

@@ -1,17 +1,17 @@
 ---
 name: implement
-description: Step 5 of the SDLC flow. Implements the approved plan.md and writes unit tests, delegating by size: S in the main session, M to an implementer and a test-writer subagent, L as parallel slices in isolated worktrees followed by an integration pass, XL not at all (recommends splitting). First asks whether to create a new branch from the current one or stay on it. Normally called by /sdlc:run after plan approval.
+description: The `implement` step of the SDLC flow. Implements the approved plan.md and writes unit tests, delegating by size: S in the main session, M to an implementer and a test-writer subagent, L as parallel slices in isolated worktrees followed by an integration pass, XL not at all (recommends splitting). First asks whether to create a new branch from the current one or stay on it. Normally called by /sdlc:run after plan approval.
 argument-hint: "<run-folder>"
 allowed-tools: Bash(python3 -I *), Bash(git *), Read, Write, Edit, Grep, Glob, AskUserQuestion, Agent
 ---
 
-# Step 5: implement
+# Step `implement`
 
 Input: a run folder in `$ARGUMENTS` (if empty, the newest open run). Precondition: gate G1 is `approve`. Check with `state.py show --run <run>`; if it is not, say so and stop.
 
 ## 5.1 Read the contract
 
-Read `plan.md` (every revision; later revisions supersede earlier tasks), `requirements.md`, and `state.json` (size, branch). Mark running: `state.py step --run <run> --step 5 --status running`.
+Read `plan.md` (every revision; later revisions supersede earlier tasks), `requirements.md`, and `state.json` (size, branch). Mark running: `state.py step --run <run> --step implement --status running`.
 
 If size is **XL**: do not implement. Mark the step failed with the note "XL: split into tickets", tell the user why, and stop. (The plan should already recommend the split; offer `/sdlc:plan` to revise it into a first slice.)
 
@@ -31,7 +31,7 @@ Skip this section if `state.json` already has a `branch` (resumed run).
 
 ## 5.3 Build the task graph
 
-From the plan, list tasks with `agent`, `files`, `depends_on`, `acceptance`. Resolve each task's agent: `implementer`, `test-writer` and `doc-writer` are `sdlc:implementer`, `sdlc:test-writer` and `sdlc:doc-writer`; a `project:<name>` or `user:<name>` agent is used as `<name>`. Before delegating, check the triggers for each task: `python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/roster.py" select --project "$PWD" --step 5 --files <the task's files, comma separated>`. For every entry in `triggered` the trigger's agent does that task instead of the core agent, even if the plan named another one (say so in `implement.md`), and `invoke.subagent_type` is the value to pass to the Agent tool. If `found` is false, stop and tell the user which reference is missing (`/sdlc:init --section extensions`). A skill-type reference is called with the Skill tool instead.
+From the plan, list tasks with `agent`, `files`, `depends_on`, `acceptance`. Resolve each task's agent: `implementer`, `test-writer` and `doc-writer` are `sdlc:implementer`, `sdlc:test-writer` and `sdlc:doc-writer`; a `project:<name>` or `user:<name>` agent is used as `<name>`. Before delegating, check the triggers for each task: `python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/roster.py" select --project "$PWD" --step implement --files <the task's files, comma separated>`. For every entry in `triggered` the trigger's agent does that task instead of the core agent, even if the plan named another one (say so in `implement.md`), and `invoke.subagent_type` is the value to pass to the Agent tool. If `found` is false, stop and tell the user which reference is missing (`/sdlc:init --section extensions`). A skill-type reference is called with the Skill tool instead.
 
 Implementation tasks and test tasks are separate. Never give the test-writer the implementer's output to copy from.
 
@@ -50,4 +50,4 @@ Brief for every subagent: the absolute path of `plan.md`, its task IDs, and the 
 1. After each wave, check the reports. A task whose agent reported it could not finish is not done: retry once with the agent's reported blocker added to the brief; if it fails again, mark the step failed with a note and stop for the user.
 2. Write `<run>/implement.md`: per task, status, files changed, tests added, deviations from the plan, and the integration conflicts if any.
 3. Run `git status --short` and compare to the baseline: list files changed by this run. Files outside the plan's `files` are deviations; list them.
-4. Mark done: `state.py step --run <run> --step 5 --status done`. Do not run the build or tests here; step 6 does. Do not commit.
+4. Mark done: `state.py step --run <run> --step implement --status done`. Do not run the build or tests here; step `verify` does. Do not commit.

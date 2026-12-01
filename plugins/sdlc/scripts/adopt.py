@@ -192,7 +192,7 @@ def analyze_agent(e, core, text):
         if reviewish:
             out["suggest"] = {"review.extra_reviewers": e["ref"]}
         if globs:
-            out["suggest_trigger"] = {"paths": globs[:5], "agent": e["ref"], "steps": [5, 7]}
+            out["suggest_trigger"] = {"paths": globs[:5], "agent": e["ref"], "steps": ["implement", "review"]}
         out["advice"] = ("A specialist the framework does not replace. Attach it with a trigger on the paths it owns%s."
                          % (" or as an extra reviewer" if reviewish else ""))
     return out

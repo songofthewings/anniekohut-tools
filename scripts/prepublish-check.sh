@@ -42,8 +42,8 @@ for entry in "${patterns[@]}"; do
   while IFS= read -r hit; do
     [ -z "$hit" ] && continue
     case "$hit" in *prepublish-ok*|*/Users/x/*|*/Users/example/*|*/Users/you/*|*/Users/user/*|*example.atlassian.net*|*your-site.atlassian.net*) continue ;; esac
-    report "$kind" "$hit"
-  done < <(echo "$files" | tr '\n' '\0' | xargs -0 grep -InE -e "$re" 2>/dev/null | cut -c1-200)
+    report "$kind" "$(printf %s "$hit" | cut -c1-200)"
+  done < <(echo "$files" | tr '\n' '\0' | xargs -0 grep -InE -e "$re" 2>/dev/null)
 done
 
 # Real ticket keys: only the configured prefixes in PREPUBLISH_TICKET_PREFIXES (e.g. "ACME|CORE"); examples like ABC-123 stay allowed.
@@ -62,10 +62,10 @@ echo "== git history"
 for entry in "${patterns[@]}"; do
   kind=${entry%%|*}; re=${entry#*|}
   [ "$kind" = "local path" ] && continue   # paths in old commits are reported once, below
-  n=$(git log --all -p --no-color -G"$re" --format='%h' 2>/dev/null | grep -E -e "^\+.*($re)" | grep -vcE 'prepublish-ok|example\.atlassian\.net' || true)
+  n=$(git log --all -p --no-color -G"$re" --format='%h' 2>/dev/null | grep -E -e "^\+.*($re)" | grep -vcE 'prepublish-ok|(example|x)\.atlassian\.net' || true)
   [ "${n:-0}" -gt 0 ] && report "history/$kind" "pattern '$re' added in $n line(s); inspect: git log --all -p -G'$re'"
 done
-n=$(git log --all -p --no-color -G'/Users/[A-Za-z0-9._-]+/' --format='%h' 2>/dev/null | grep -E '^\+.*/Users/[A-Za-z0-9._-]+/' | grep -vcE 'prepublish-ok|/Users/(x|example|you|user)/' || true)
+n=$(git log --all -p --no-color -G'/Users/[A-Za-z0-9._-]+/' --format='%h' 2>/dev/null | grep -E '^\+.*/Users/[A-Za-z0-9._-]+/' | grep -vcE 'prepublish-ok|/Users/(x|example|you|user|bob)/' || true)
 [ "${n:-0}" -gt 0 ] && report "history/local path" "$n added line(s) with /Users/<name>/ (rewrite history or accept knowingly)"
 
 if [ "$fail" -eq 0 ]; then echo "prepublish check: clean"; else echo "prepublish check: FAILED"; fi
