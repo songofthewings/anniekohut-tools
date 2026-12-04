@@ -2,7 +2,8 @@
 """Roster of agents and skills: discovery, triggers, step hooks. Stdlib only. Output is JSON on stdout.
 
 The roster is the core agents of this plugin plus the custom agents and skills found in the project
-(`.claude/agents`, `.claude/skills`), the user's home (`~/.claude/...`) and installed plugins.
+(`.claude/agents`, `.claude/skills`), the user's home (`~/.claude/...`), the opencode equivalents
+(`.opencode/agent(s)`, `.opencode/skill(s)`, `~/.config/opencode/...`) and installed plugins of both hosts.
 
 Commands (all take --project DIR; --home DIR replaces ~ and is used by tests):
   discover                          every agent and skill found, with scope, description and path
@@ -101,6 +102,22 @@ def scan_dir(base, scope, plugin=None):
     return found
 
 
+def scan_opencode(base, scope, plugin=None):
+    """opencode layout: agents are `<base>/agent(s)/*.md`; skills are `<base>/skill(s)/<name>/SKILL.md`."""
+    found = []
+    for sub in ("agent", "agents"):
+        for path in sorted(glob.glob(os.path.join(base, sub, "*.md"))):
+            fm = parse_frontmatter(read_head(path))
+            name = fm.get("name") or os.path.splitext(os.path.basename(path))[0]
+            found.append(entry("agent", scope, name, fm.get("description"), path, plugin))
+    for sub in ("skill", "skills"):
+        for path in sorted(glob.glob(os.path.join(base, sub, "*", "SKILL.md"))):
+            fm = parse_frontmatter(read_head(path))
+            name = fm.get("name") or os.path.basename(os.path.dirname(path))
+            found.append(entry("skill", scope, name, fm.get("description"), path, plugin))
+    return found
+
+
 def installed_plugin_dirs(home):
     """Directories of installed plugins. Uses installed_plugins.json when present, else looks in the plugin cache."""
     base = os.path.join(home, ".claude", "plugins")
@@ -150,11 +167,22 @@ def discover(project, home=None, include_core=True):
             out.append(entry("agent", "core", name, fm.get("description"), path, plugin="sdlc"))
     out += scan_dir(os.path.join(project, ".claude"), "project")
     out += scan_dir(os.path.join(home, ".claude"), "user")
+    out += scan_opencode(os.path.join(project, ".opencode"), "project")
+    out += scan_opencode(os.path.join(home, ".config", "opencode"), "user")
     for pdir in installed_plugin_dirs(home):
         pname = plugin_name(pdir)
         if pname == "sdlc":
             continue  # the framework itself is not an extension of itself
         out += scan_dir(pdir, "plugin", plugin=pname)
+    for base in (os.path.join(project, ".opencode", "plugins"), os.path.join(home, ".config", "opencode", "plugins")):
+        for pdir in sorted(glob.glob(os.path.join(base, "*"))):
+            if not os.path.isdir(pdir):
+                continue
+            pname = os.path.basename(pdir)
+            if pname in ("sdlc", "opencode-sdlc"):
+                continue
+            out += scan_opencode(os.path.join(pdir, ".opencode"), "plugin", plugin=pname)
+            out += scan_dir(pdir, "plugin", plugin=pname)
     # drop exact duplicates by path (a project that is also the home directory)
     seen, uniq = set(), []
     for e in out:
@@ -178,11 +206,25 @@ def resolve(ref, roster):
     return hits[0] if hits else None
 
 
-def invocation(e):
-    """How the main session addresses the entry: Agent subagent_type or Skill name."""
+def host_of(cfg):
+    return (cfg or {}).get("host", "claude")
+
+
+def invocation(e, host="claude"):
+    """How the main session addresses the entry: the Agent/subagent_type or Skill name, for the host's tools.
+    opencode registers the core agents and skills with an sdlc- prefix (sdlc-implementer, sdlc-analyze)."""
+    oc = host == "opencode"
     if e["kind"] == "agent":
-        return {"tool": "Agent", "subagent_type": e["name"] if e["scope"] in ("project", "user") else "%s:%s" % (e["plugin"], e["name"])}
-    return {"tool": "Skill", "skill": e["name"] if e["scope"] in ("project", "user") else "%s:%s" % (e["plugin"], e["name"])}
+        if e["scope"] == "core":
+            return {"tool": "task" if oc else "Agent", "subagent_type": ("sdlc-" + e["name"]) if oc else "sdlc:%s" % e["name"]}
+        if e["scope"] in ("project", "user"):
+            return {"tool": "task" if oc else "Agent", "subagent_type": e["name"]}
+        return {"tool": "task" if oc else "Agent", "subagent_type": "%s:%s" % (e["plugin"], e["name"])}
+    if e["scope"] == "core":
+        return {"tool": "skill" if oc else "Skill", "skill": ("sdlc-" + e["name"]) if oc else "sdlc:%s" % e["name"]}
+    if e["scope"] in ("project", "user"):
+        return {"tool": "skill" if oc else "Skill", "skill": e["name"]}
+    return {"tool": "skill" if oc else "Skill", "skill": "%s:%s" % (e["plugin"], e["name"])}
 
 
 def config_refs(cfg):
@@ -273,10 +315,11 @@ def suggest(text, roster, limit=3):
 
 
 def select(cfg, roster, step, files, text=None):
+    host = host_of(cfg)
     trig = []
     for m in match_triggers(cfg, files, step):
         e = resolve(m["agent"], roster)
-        trig.append(dict(m, found=e is not None, invoke=invocation(e) if e else None))
+        trig.append(dict(m, found=e is not None, invoke=invocation(e, host) if e else None))
     return {"step": state.resolve_step(step), "triggered": trig, "suggested": suggest(text, roster) if text else []}
 
 
@@ -284,6 +327,7 @@ def select(cfg, roster, step, files, text=None):
 
 def step_hooks(cfg, step, when, roster):
     step = state.resolve_step(step)
+    host = host_of(cfg)
     hooks = ((cfg or {}).get("extensions") or {}).get("step_hooks") or {}
     items = list(hooks.get("%s_%s" % (when, step)) or [])
     if "%s_%d" % (when, state.position(step)) in hooks:  # a numeric key is a position in the current flow
@@ -297,7 +341,7 @@ def step_hooks(cfg, step, when, roster):
         if e is None:
             out.append({"raw": raw, "type": "missing", "error": "not found in the roster"})
         else:
-            out.append({"raw": raw, "type": e["kind"], "invoke": invocation(e), "path": e["path"]})
+            out.append({"raw": raw, "type": e["kind"], "invoke": invocation(e, host), "path": e["path"]})
     return out
 
 
@@ -306,12 +350,14 @@ def step_hooks(cfg, step, when, roster):
 def check_refs(cfg, roster):
     """Problems with extension settings that need the file system. [{level, where, message}]"""
     problems = []
+    places = (".opencode/, ~/.config/opencode/ and installed plugins" if host_of(cfg) == "opencode"
+              else ".claude/, ~/.claude/ and installed plugins")
     for where, ref in config_refs(cfg):
         if not isinstance(ref, str) or not REF_RE.match(ref):
             problems.append({"level": "error", "where": where, "message": "'%s' is not a <scope>:<name> reference" % ref})
         elif resolve(ref, roster) is None:
             problems.append({"level": "warn", "where": where,
-                             "message": "'%s' not found (looked in .claude/, ~/.claude/ and installed plugins)" % ref})
+                             "message": "'%s' not found (looked in %s)" % (ref, places)})
     return problems
 
 
@@ -419,8 +465,9 @@ def main(argv=None):
             emit({"step": state.resolve_step(a.step), "when": a.when, "hooks": res})
             return 2 if any(h["type"] == "missing" for h in res) else 0
         if a.command == "resolve":
+            host = host_of(cfg)
             found = [(r, resolve(r, roster)) for r in a.ref]
-            emit({"refs": [dict(ref=r, found=e is not None, invoke=invocation(e) if e else None, path=e["path"] if e else None)
+            emit({"refs": [dict(ref=r, found=e is not None, invoke=invocation(e, host) if e else None, path=e["path"] if e else None)
                            for r, e in found]})
             return 2 if any(e is None for _r, e in found) else 0
         problems = check_refs(cfg, roster) + [{"level": l, "where": w, "message": m} for l, w, m in check_hook_keys(cfg)]

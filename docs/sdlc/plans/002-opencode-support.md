@@ -1,6 +1,10 @@
 # SDLC plugin support for opencode
 
-Status: proposed
+Status: **in progress (implementation landed, not yet verified in a live session)**
+
+Implemented so far: the TS plugin part (`plugins/sdlc/.opencode-plugin/`: `index.ts` with one entrypoint exporting the V1 `server()` and the V2 `setup()` — agents, commands, skills and the `SDLC_PLUGIN_ROOT` shell injection all register through it; `guards.ts` maps opencode tool events to the Claude shapes `guard.py` parses and runs both guards on `tool.execute.before`), the generated skills in `.opencode-plugin/skills/` (`scripts/port_opencode.py` ports all 20 skills and `--check` verifies them), `host: opencode` + `models_opencode` in the schema, host-aware `init_config.py` (managed `AGENTS.md` block, `sdlc-` command names), `roster.py` (`.opencode/agent(s)`, `.opencode/skill(s)`, `~/.config/opencode` and opencode plugin packages; `task`/`skill` invocations with `sdlc-` names), `adopt.py` (`AGENTS.md` in, `AGENTS.slim.md` out), `doctor.py` (opencode CLI, MCP servers from `opencode.json`) and `audit.py` (`AGENTS.md`). Tests: `plugins/sdlc/tests/test_opencode.py` (19 tests); `validate-all.sh` runs the port check. The plugin was smoke-tested with plain Node 22 (module loads, registrations enumerate, `git commit` blocked with the right reason) but not yet inside a live opencode session.
+
+Status: proposed. The plugin root is `plugins/sdlc/` (its `package.json` points at `.opencode-plugin/index.ts`), so the Git selector and the local path both use `plugins/sdlc`.
 
 Support the gated, resumable SDLC workflow in opencode (terminal, desktop and web). Keep one plugin at `plugins/sdlc/` with shared Python scripts, templates, config and run state, and keep Claude Code and Codex support. opencode becomes the third host; runs stay resumable across hosts because state lives on disk.
 
@@ -11,14 +15,14 @@ opencode has no marketplace manifest to reuse. A plugin is a TypeScript package:
 To install the version published on GitHub (the repository-subdirectory selector loads the plugin from this repository):
 
 ```sh
-opencode plugin add 'github:songofthewings/anniekohut-tools#main::path:plugins/sdlc/opencode'
+opencode plugin add 'github:songofthewings/anniekohut-tools#main::path:plugins/sdlc'
 ```
 
 To test a local checkout, add the plugin directory to `opencode.json(c)` in the project (local paths must be directories):
 
 ```jsonc
 {
-  "plugins": ["./plugins/sdlc/opencode"]
+  "plugins": ["./plugins/sdlc"]
 }
 ```
 
@@ -42,7 +46,7 @@ These usage instructions describe the intended opencode support. Document verifi
 
 ## Implementation
 
-1. **Create the plugin package.** Add `plugins/sdlc/opencode/` with a `package.json` (`exports`, `@opencode/plugin` dependency, `files` shipping the Python `scripts/`, `templates/`, `styleguides/`, `presets/` and `schema/`) and a TypeScript entrypoint that exports the V2 `Plugin.define({ id, setup })` result with a V1 `server()` alongside. Keep the existing Claude Code and Codex packaging untouched. [Plugin package layout](https://opencode.ai/docs/build/plugins)
+1. **Create the plugin package.** Add `package.json` at `plugins/sdlc/` (so the Git selector and a local path point at the plugin root; `exports["."]` → `./.opencode-plugin/index.ts`, `files` shipping the Python `scripts/`, `templates/`, `styleguides/`, `presets/` and `schema/`) and the TypeScript part under `plugins/sdlc/.opencode-plugin/` (the opencode counterpart of `.claude-plugin/`): an entrypoint that exports the V2 `Plugin.define({ id, setup })` result with a V1 `server()` alongside. Keep the existing Claude Code and Codex packaging untouched. [Plugin package layout](https://opencode.ai/docs/build/plugins)
 
 2. **Register agents, commands and skills.** In `setup`, resolve the plugin's own directory (module location or `ctx.location`) and substitute it for `${CLAUDE_PLUGIN_ROOT}` in the ported skill and agent text. Register the eight agents through `ctx.agent.transform` (prompts read from the bundled `agents/*.md`, `mode: subagent`, provider-prefixed models), the commands through `ctx.command.transform` (registered under the `sdlc-` prefix — `sdlc-run`, `sdlc-init`, `sdlc-status`, `sdlc-help`, `sdlc-doctor`, `sdlc-adopt`; each `execute` sends the ported skill body through `ctx.session.prompt`, with `$ARGUMENTS` filled in), and the step skills through `ctx.skill.transform` (`editor.add` with id, name, description and content). If a file-based override is wanted later, the same content can ship under `.opencode/` instead. The first milestone is the same as Codex: a free-text run on the Python fixture that reaches G1, stops, resumes from a fresh session, verifies the change and produces a report. [Run driver](../../../plugins/sdlc/skills/run/SKILL.md) · [Gate protocol](../../../plugins/sdlc/docs/guidelines/gates.md)
 

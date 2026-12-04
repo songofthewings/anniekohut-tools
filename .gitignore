@@ -1,5 +1,6 @@
 .sdlc/
 .DS_Store
 .idea
+.cortexkit/
 
 .prepublish-denylist

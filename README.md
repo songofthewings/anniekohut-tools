@@ -15,7 +15,9 @@ claude plugin install sdlc@anniekohut-tools --scope user
 
 > **Status: beta.** An initial version of `sdlc` is available: the full flow from requirements to a done report runs on Claude Code. Expect rough edges and changes between versions; please report what breaks.
 >
-> **Codex:** setup is in progress. The config has a `host: claude | codex | both` setting, but Codex support is experimental and not yet tested end to end. Claude Code is the supported host today.
+> **Codex:** works partially. The flow runs with `host: codex | both`, but the project's own agents are not discovered yet, so triggers and step hooks that reference them do not fire. Claude Code is the supported host today.
+>
+> **OpenCode:** implemented and experimental — `opencode plugin add 'github:songofthewings/anniekohut-tools#main::path:plugins/sdlc'`, then `/sdlc-init` and `/sdlc-run` (commands use a dash: `/sdlc-run`, not `/sdlc:run`).
 
 ## Update
 

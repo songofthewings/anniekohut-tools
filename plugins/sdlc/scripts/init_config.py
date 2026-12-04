@@ -136,17 +136,23 @@ def render_commit_template(style, fmt="short"):
 
 
 def instruction_files(host):
-    """Project instruction files that get the managed block: CLAUDE.md (Claude Code), AGENTS.md (Codex)."""
-    return {"claude": ["CLAUDE.md"], "codex": ["AGENTS.md"], "both": ["CLAUDE.md", "AGENTS.md"]}.get(host, [])  # invalid hosts are rejected by the schema check
+    """Project instruction files that get the managed block, with their host's command style:
+    CLAUDE.md (Claude Code), AGENTS.md (Codex, opencode). `both` means Claude Code plus Codex."""
+    return {"claude": [("CLAUDE.md", "claude")], "codex": [("AGENTS.md", "codex")],
+            "opencode": [("AGENTS.md", "opencode")],
+            "both": [("CLAUDE.md", "claude"), ("AGENTS.md", "codex")]}.get(host, [])
 
 
-def render_claude_block(cfg):
+def render_claude_block(cfg, style="claude"):
+    dash = style == "opencode"  # opencode commands use a dash, Claude and Codex a colon
+    doctor, run, review, verify = ("/sdlc-doctor", "/sdlc-run", "/sdlc-review", "/sdlc-verify") if dash \
+        else ("/sdlc:doctor", "/sdlc:run", "/sdlc:review", "/sdlc:verify")
     test = (cfg.get("build", {}).get("commands") or {}).get("test")
     lines = [
         BLOCK_BEGIN,
         "## SDLC framework",
-        "- Config: `.sdlc/config.yaml`. Check it with `/sdlc:doctor`. Machine-specific values go in `.sdlc/config.local.yaml` (git-ignored).",
-        "- Flow: `/sdlc:run <ticket|text>`. Each step also runs alone (`/sdlc:review`, `/sdlc:verify`, ...).",
+        "- Config: `.sdlc/config.yaml`. Check it with `%s`." % doctor,
+        "- Flow: `%s <ticket|text>`. Each step also runs alone (`%s`, `%s`, ...)." % (run, review, verify),
         "- Run folders: `%s/<TICKET>-<slug>/`; state is in `state.json`." % cfg.get("docs", {}).get("local", {}).get("plans", "docs/plans"),
         "- Commit, push, deploy, PR and ticket creation happen only after the matching gate is approved.",
     ]
@@ -225,10 +231,10 @@ def plan_changes(project, cfg, answers, facts, section, force):
     if new_gi != (old_gi or ""):
         changes.append({"path": gi, "content": new_gi, "action": "update" if old_gi is not None else "create"})
 
-    for fname in instruction_files(cfg.get("host", "claude")):
+    for fname, style in instruction_files(cfg.get("host", "claude")):
         cm = os.path.join(project, fname)
         old_cm = read_text(cm)
-        new_cm = merge_claude_md(old_cm, render_claude_block(cfg))
+        new_cm = merge_claude_md(old_cm, render_claude_block(cfg, style))
         if new_cm != old_cm:
             changes.append({"path": cm, "content": new_cm, "action": "update" if old_cm is not None else "create"})
 

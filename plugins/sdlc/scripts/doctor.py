@@ -194,6 +194,28 @@ def mcp_list():
     return text if code == 0 else None
 
 
+def opencode_mcp_servers(project):
+    """Names of the MCP servers in the project's or the user's opencode.json(c), or None when no config exists."""
+    paths = []
+    for name in ("opencode.json", "opencode.jsonc"):
+        paths.append(os.path.join(project, name))
+        paths.append(os.path.join(project, ".opencode", name))
+        paths.append(os.path.join(os.path.expanduser("~/.config/opencode"), name))
+    servers = None
+    for p in paths:
+        if not os.path.isfile(p):
+            continue
+        try:
+            with open(p, encoding="utf-8") as fh:
+                doc = json.load(fh)
+        except (OSError, ValueError):
+            continue
+        mcp = (doc or {}).get("mcp") or (doc or {}).get("mcpServers") or {}
+        if isinstance(mcp, dict):
+            servers = dict(servers or {}, **mcp)
+    return servers
+
+
 def origin_slug(project):
     code, url = run(["git", "-C", project, "remote", "get-url", "origin"])
     if code != 0:
@@ -276,20 +298,31 @@ def check_environment(project, config):
     if (docs.get("confluence") or {}).get("enabled"):
         wants.append("Confluence")
     if wants:
-        listing = mcp_list()
         what = " and ".join(wants)
-        if listing is None:
-            add("warn", "atlassian mcp", "cannot check the Atlassian connector (claude CLI not available here); %s needs it" % what,
-                "check /mcp inside Claude Code")
-        elif "atlassian" not in listing.lower():
-            add("warn", "atlassian mcp", "%s is configured but the Atlassian connector is not connected" % what,
-                "connect the Atlassian MCP server in /mcp (or: claude mcp add)")
-        else:
-            line = next((l for l in listing.splitlines() if "atlassian" in l.lower()), "")
-            if re.search(r"needs auth|✗|failed|error", line, re.I):
-                add("warn", "atlassian mcp", "connector found but not healthy: %s" % line.strip(), "re-authenticate in /mcp")
+        if (config.get("host") or "claude") == "opencode":
+            servers = opencode_mcp_servers(project)
+            if servers is None:
+                add("warn", "atlassian mcp", "cannot check the Atlassian connector (no opencode.json found); %s needs it" % what,
+                    "add the Atlassian MCP server to the mcp section of opencode.json")
+            elif not any("atlassian" in k.lower() for k in servers):
+                add("warn", "atlassian mcp", "%s is configured but the Atlassian MCP server is not in opencode.json" % what,
+                    "add the Atlassian MCP server to the mcp section of opencode.json")
             else:
-                add("ok", "atlassian mcp", "connector found (%s)" % what)
+                add("ok", "atlassian mcp", "connector configured (%s)" % what)
+        else:
+            listing = mcp_list()
+            if listing is None:
+                add("warn", "atlassian mcp", "cannot check the Atlassian connector (claude CLI not available here); %s needs it" % what,
+                    "check /mcp inside Claude Code")
+            elif "atlassian" not in listing.lower():
+                add("warn", "atlassian mcp", "%s is configured but the Atlassian connector is not connected" % what,
+                    "connect the Atlassian MCP server in /mcp (or: claude mcp add)")
+            else:
+                line = next((l for l in listing.splitlines() if "atlassian" in l.lower()), "")
+                if re.search(r"needs auth|✗|failed|error", line, re.I):
+                    add("warn", "atlassian mcp", "connector found but not healthy: %s" % line.strip(), "re-authenticate in /mcp")
+                else:
+                    add("ok", "atlassian mcp", "connector found (%s)" % what)
     return out
 
 
@@ -315,6 +348,12 @@ def main(argv=None):
         else:
             results.append({"level": "warn", "where": "codex", "message": "host is %s but codex is not installed" % host,
                             "fix": "npm install -g @openai/codex"})
+    if host == "opencode" and not args.skip_tools:
+        if shutil.which("opencode"):
+            results.append({"level": "ok", "where": "opencode", "message": run(["opencode", "--version"])[1]})
+        else:
+            results.append({"level": "warn", "where": "opencode", "message": "host is opencode but the opencode CLI is not installed",
+                            "fix": "curl -fsSL https://opencode.ai/v2/install | bash"})
     results += check_project(project)
     if not args.skip_tools:
         try:

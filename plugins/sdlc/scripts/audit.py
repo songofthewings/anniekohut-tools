@@ -169,12 +169,12 @@ def complexity_findings(facts):
 
 # ------------------------------------------------------------------ CLAUDE.md
 
-def find_claude_md(project, files):
-    paths = []
-    for rel in ("CLAUDE.md", ".claude/CLAUDE.md"):
-        if os.path.isfile(os.path.join(project, rel)):
-            paths.append(rel)
-    nested = sorted(f for f in files if os.path.basename(f) == "CLAUDE.md" and f not in paths)
+def find_ai_md(project, files, host="claude"):
+    """The project's instruction file for the host: CLAUDE.md for Claude Code, AGENTS.md for Codex and opencode."""
+    names = ("CLAUDE.md", ".claude/CLAUDE.md") if host in ("claude", "both") else ("AGENTS.md", ".opencode/AGENTS.md")
+    paths = [rel for rel in names if os.path.isfile(os.path.join(project, rel))]
+    base = {os.path.basename(n) for n in names}
+    nested = sorted(f for f in files if os.path.basename(f) in base and f not in paths)
     return paths, nested
 
 
@@ -320,19 +320,19 @@ def churn_since(project, ts, exclude):
     return commits, len(changed), changed
 
 
-def claude_md_findings(project, files, deep):
+def ai_md_findings(project, files, deep, host="claude"):
     out = []
-    paths, nested = find_claude_md(project, files)
+    paths, nested = find_ai_md(project, files, host)
     if not paths:
-        out.append(finding("warn", "claude.md", "no CLAUDE.md in the project: every session starts without knowing the build commands, structure or conventions",
-                           "run /init (writes a first CLAUDE.md), or /sdlc:adopt if you keep the rules elsewhere"))
+        out.append(finding("warn", "claude.md", "no %s in the project: every session starts without knowing the build commands, structure or conventions" % ("CLAUDE.md" if host in ("claude", "both") else "AGENTS.md"),
+                           "run /init (writes a first one), or /sdlc:adopt if you keep the rules elsewhere"))
         return out, {"exists": False}
     facts = {"exists": True, "files": paths, "nested": nested}
     for rel in paths:
         text = read_text(os.path.join(project, rel)) or ""
         out.append(finding("ok", "claude.md", "%s found (%d lines)" % (rel, len(text.split("\n")))))
         out += quality_findings(rel, text)
-        if os.path.isfile(os.path.join(project, "CLAUDE.local.md")):
+        if host in ("claude", "both") and os.path.isfile(os.path.join(project, "CLAUDE.local.md")):
             gi = read_text(os.path.join(project, ".gitignore")) or ""
             if "CLAUDE.local.md" not in gi:
                 out.append(finding("warn", "claude.md", "CLAUDE.local.md exists but is not git-ignored", "add CLAUDE.local.md to .gitignore"))
@@ -369,7 +369,7 @@ def claude_md_findings(project, files, deep):
         else:
             out.append(finding("info", "claude.md drift", "%s is not committed: its age cannot be compared with the code" % rel))
     if nested:
-        out.append(finding("ok", "claude.md", "%d module CLAUDE.md file(s): %s" % (len(nested), ", ".join(nested[:4]))))
+        out.append(finding("ok", "claude.md", "%d module instruction file(s): %s" % (len(nested), ", ".join(nested[:4]))))
     return out, facts
 
 
@@ -556,7 +556,7 @@ def audit(project, home=None, config=None, deep=False):
     """Returns (findings, facts). Not deep: CLAUDE.md exists/size plus duplicate names. Deep: everything."""
     files = tracked_files(project)
     out, facts = [], {}
-    cm_findings, cm_facts = claude_md_findings(project, files, deep)
+    cm_findings, cm_facts = ai_md_findings(project, files, deep, (config or {}).get("host", "claude"))
     out += cm_findings
     facts["claude_md"] = cm_facts
     ag_findings, ag_facts = agents_findings(project, files, home, config, deep)

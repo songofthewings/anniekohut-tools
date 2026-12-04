@@ -321,10 +321,11 @@ def check_gate(event, now=None):
                 continue  # another repository: not this run's business
         why = gate_rules(action, st)
         if why:
-            raise Block("gate guard: `%s` blocked in run %s: %s. Ask the gate through /sdlc:run (or the step's skill), "
+            run_cmd = "/sdlc-run" if cfg.get("host") == "opencode" else "/sdlc:run"
+            raise Block("gate guard: `%s` blocked in run %s: %s. Ask the gate through %s (or the step's skill), "
                         "or end the run. The scripts commit.py, pr.py and deploy.py do the action once the gate is recorded."
                         % (action.replace("-", " ") if action not in ("commit", "push") else "git " + action,
-                           os.path.basename(run), why))
+                           os.path.basename(run), why, run_cmd))
 
 
 # ------------------------------------------------------------------ docs guard

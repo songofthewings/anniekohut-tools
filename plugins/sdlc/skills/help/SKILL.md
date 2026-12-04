@@ -169,7 +169,7 @@ A background update never interrupts a running session. When it has downloaded, 
 
 | What changed | Run | It asks about |
 |---|---|---|
-| Project name, languages, or the host (`claude`, `codex`, `both`) | `/sdlc:init --section identity` | identity |
+| Project name, languages, or the host (`claude`, `codex`, `opencode`, `both`) | `/sdlc:init --section identity` | identity |
 | New tracker, new ticket prefix, Jira site, branch naming | `/sdlc:init --section tracker` | tracker, prefixes, branch pattern |
 | Docs locations, Confluence, whether the plans folder goes to git or `.gitignore` | `/sdlc:init --section docs` | docs |
 | Switched build tool, new test or lint command, Maven or Python path moved | `/sdlc:init --section build` | build and test commands, tool paths |

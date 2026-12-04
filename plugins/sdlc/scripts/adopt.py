@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
-"""Backend for `/sdlc:adopt`: read an existing CLAUDE.md and the project's agents, propose a slimmer setup. Stdlib only.
+"""Backend for `/sdlc:adopt`: read the project's instruction file(s) and agents, propose a slimmer setup. Stdlib only.
 
 Usage: python3 -I adopt.py propose --project DIR [--home DIR] [--include-user] [--write]
 
-Prints JSON: every CLAUDE.md section with a disposition (keep, move-to-config, covered-by-framework) and the config area it
-belongs to, the agents with what overlaps the framework's core agents and what looks like a specialist worth attaching with
-a trigger, facts found in the text (build commands, ticket prefixes, workflow files, Confluence space), and a slimmed
-CLAUDE.md. With --write the proposal goes to `.sdlc/adopt/`: `proposal.md`, `CLAUDE.slim.md` and a backup `CLAUDE.md.orig`.
+The instruction files follow the configured host: CLAUDE.md for claude, AGENTS.md for codex and opencode, both when
+host is `both` (and CLAUDE.md as a fallback when there is no config yet).
 
-This script never edits CLAUDE.md or an agent file and never deletes anything. Files under `.sdlc/adopt/` are the only writes.
-Exit codes: 0 ok, 1 nothing to adopt (no CLAUDE.md and no agents) or usage error.
+Prints JSON: every section of each instruction file with a disposition (keep, move-to-config, covered-by-framework) and the
+config area it belongs to, the agents with what overlaps the framework's core agents and what looks like a specialist worth
+attaching with a trigger, facts found in the text (build commands, ticket prefixes, workflow files, Confluence space), and a
+slimmed version of each instruction file. With --write the proposal goes to `.sdlc/adopt/`: `proposal.md` plus, per
+instruction file, `<name minus .md>.slim.md` and the backup `<name>.orig`.
+
+This script never edits an instruction file or an agent file and never deletes anything. Files under `.sdlc/adopt/` are the only writes.
+Exit codes: 0 ok, 1 nothing to adopt (no instruction file and no agents) or usage error.
 """
 import argparse
 import json
@@ -142,7 +146,7 @@ def extract_hints(text):
     return hints
 
 
-def slim_text(sections, block, moved):
+def slim_text(sections, block, moved, md_name):
     keep = [c["text"] for c, d in sections if d["disposition"] == "keep"]
     out = "\n\n".join(keep).strip("\n")
     if block:
@@ -150,7 +154,7 @@ def slim_text(sections, block, moved):
     else:
         out = (out + "\n\n" if out else "") + "<!-- run /sdlc:init to add the SDLC block here -->"
     if moved:
-        out += "\n\n<!-- sdlc:adopt: removed from this file (originals in .sdlc/adopt/CLAUDE.md.orig): %s -->" % "; ".join(moved)
+        out += "\n\n<!-- sdlc:adopt: removed from this file (originals in .sdlc/adopt/%s.orig): %s -->" % (md_name, "; ".join(moved))
     return out.rstrip("\n") + "\n"
 
 
@@ -201,16 +205,6 @@ def analyze_agent(e, core, text):
 # ------------------------------------------------------------------ proposal
 
 def propose(project, home=None, include_user=False):
-    claude_path = os.path.join(project, "CLAUDE.md")
-    text = read_text(claude_path)
-    entries = [e for e in roster.discover(project, home, include_core=True)
-               if e["kind"] == "agent" and (e["scope"] == "project" or e["scope"] == "core" or (include_user and e["scope"] == "user"))]
-    core = [e for e in entries if e["scope"] == "core"]
-    mine = [e for e in entries if e["scope"] != "core"]
-    if text is None and not mine:
-        return None
-    result = {"project": project, "claude_md": None, "agents": [], "hints": {}, "answers_hint": {}, "notes": []}
-
     cfg_path = os.path.join(project, ".sdlc", "config.yaml")
     cfg = None
     if os.path.isfile(cfg_path):
@@ -218,25 +212,47 @@ def propose(project, home=None, include_user=False):
             cfg = sdlclib.load_file(cfg_path)
         except (sdlclib.YamlError, OSError):
             cfg = None
+    # every instruction file of the configured host: CLAUDE.md for Claude, AGENTS.md for Codex and
+    # opencode, both when host is `both` (init_config.instruction_files owns that mapping)
+    found = []
+    for name, style in init_config.instruction_files((cfg or {}).get("host", "claude")):
+        text = read_text(os.path.join(project, name))
+        if text is not None:
+            found.append((name, style, text))
+    entries = [e for e in roster.discover(project, home, include_core=True)
+               if e["kind"] == "agent" and (e["scope"] == "project" or e["scope"] == "core" or (include_user and e["scope"] == "user"))]
+    core = [e for e in entries if e["scope"] == "core"]
+    mine = [e for e in entries if e["scope"] != "core"]
+    if not found and not mine:
+        return None
+    result = {"project": project, "instruction_files": [n for n, _s, _t in found],
+              "claude_md_files": [], "claude_md": None, "agents": [], "hints": {}, "answers_hint": {}, "notes": []}
+
     result["has_config"] = cfg is not None
 
-    if text is not None:
-        pat = re.compile(re.escape(init_config.BLOCK_BEGIN.split(" (")[0]) + r".*?" + re.escape(init_config.BLOCK_END) + r"\n?", re.S)
+    pat = re.compile(re.escape(init_config.BLOCK_BEGIN.split(" (")[0]) + r".*?" + re.escape(init_config.BLOCK_END) + r"\n?", re.S)
+    for name, style, text in found:
+        claude_path = os.path.join(project, name)
         had_block = bool(pat.search(text))
         body = pat.sub("", text)
         sections = [(c, classify_chunk(c)) for c in split_sections(body)]
         moved = [c["title"] for c, d in sections if d["disposition"] != "keep" and c["title"]]
-        block = init_config.render_claude_block(cfg) if cfg else None
-        slim = slim_text(sections, block, moved)
+        block = init_config.render_claude_block(cfg, style) if cfg else None
+        slim = slim_text(sections, block, moved, name)
         before = len([l for l in text.split("\n") if l.strip()])
         after = len([l for l in slim.split("\n") if l.strip()])
-        result["claude_md"] = {
-            "path": claude_path, "lines": before, "lines_after": after, "had_managed_block": had_block,
-            "sections": [{"title": c["title"] or "(top of file)", "line": c["start"], "lines": c["lines"], **d} for c, d in sections],
-            "slim": slim}
-        result["hints"] = extract_hints(body)
+        entry = {"name": name,
+                 "path": claude_path, "lines": before, "lines_after": after, "had_managed_block": had_block,
+                 "sections": [{"title": c["title"] or "(top of file)", "line": c["start"], "lines": c["lines"], **d} for c, d in sections],
+                 "slim": slim}
+        result["claude_md_files"].append(entry)
+        if result["claude_md"] is None:
+            result["claude_md"] = entry  # the first file, for callers that expect one
         if before <= 40:
-            result["notes"].append("CLAUDE.md is already short (%d lines): little to gain from slimming it." % before)
+            result["notes"].append("%s is already short (%d lines): little to gain from slimming it." % (name, before))
+    if result["claude_md_files"]:
+        body = "\n".join(pat.sub("", t) for _n, _s, t in found)
+        result["hints"] = extract_hints(body)
     for e in mine:
         result["agents"].append(analyze_agent(e, core, read_text(e["path"]) or ""))
 
@@ -253,11 +269,14 @@ def propose(project, home=None, include_user=False):
 
 
 def render_report(res):
+    files = res.get("claude_md_files") or ([res["claude_md"]] if res.get("claude_md") else [])
+    written = (", the slim version and the backup of each of %s" % ", ".join(f["name"] for f in files)) if files else ""
     lines = ["# SDLC adopt: proposal", "",
-             "Nothing was changed. This file, `CLAUDE.slim.md` and the backup `CLAUDE.md.orig` are the only files written.", ""]
-    cm = res.get("claude_md")
-    if cm:
-        lines += ["## CLAUDE.md (%d lines, slim version %d lines)" % (cm["lines"], cm["lines_after"]), "",
+             "Nothing was changed. This file%s is the only thing written." % written,
+             ""]
+    for cm in files:
+        md_name = cm.get("name") or os.path.basename(cm["path"])
+        lines += ["## %s (%d lines, slim version %d lines)" % (md_name, cm["lines"], cm["lines_after"]), "",
                   "| Section | Line | Lines | What to do | Why |", "|---|---|---|---|---|"]
         for s in cm["sections"]:
             what = {"keep": "keep", "move-to-config": "move to config: %s" % s["area"],
@@ -303,10 +322,11 @@ def write_files(project, res):
             fh.write(content)
         written.append(os.path.join(d, name))
 
-    cm = res.get("claude_md")
-    if cm:
-        put("CLAUDE.md.orig", read_text(cm["path"]) or "")
-        put("CLAUDE.slim.md", cm["slim"])
+    for cm in res.get("claude_md_files") or ([res["claude_md"]] if res.get("claude_md") else []):
+        md_name = cm.get("name") or os.path.basename(cm["path"])
+        base = md_name[:-3] if md_name.endswith(".md") else md_name
+        put(md_name + ".orig", read_text(cm["path"]) or "")
+        put(base + ".slim.md", cm["slim"])
     put("proposal.md", render_report(res))
     return written
 
@@ -322,7 +342,7 @@ def main(argv=None):
     project = os.path.abspath(a.project)
     res = propose(project, a.home, a.include_user)
     if res is None:
-        print(json.dumps({"error": "no CLAUDE.md and no project agents: nothing to adopt. Run /sdlc:init instead."}))
+        print(json.dumps({"error": "no instruction file (CLAUDE.md or AGENTS.md) and no project agents: nothing to adopt. Run /sdlc:init instead."}))
         return 1
     if a.write:
         res["written"] = write_files(project, res)

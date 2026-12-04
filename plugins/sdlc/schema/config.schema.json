@@ -5,7 +5,7 @@
   "required": ["schema", "project"],
   "properties": {
     "schema": { "const": 1 },
-    "host": { "enum": ["claude", "codex", "both"] },
+    "host": { "enum": ["claude", "codex", "opencode", "both"] },
     "project": {
       "type": "object",
       "additionalProperties": false,
@@ -187,6 +187,17 @@
     },
     "models_codex": {
       "$comment": "Optional, used when host is codex or both. Free-form Codex model ids per role.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "planner": { "type": "string" },
+        "implementer": { "type": "string" },
+        "reviewer": { "type": "string" },
+        "verifier": { "type": "string" }
+      }
+    },
+    "models_opencode": {
+      "$comment": "Optional, used when host is opencode. Provider-prefixed model ids per role (e.g. anthropic/claude-sonnet-4-6).",
       "type": "object",
       "additionalProperties": false,
       "properties": {

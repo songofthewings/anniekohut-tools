@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### opencode host (experimental)
+- The plugin now runs in opencode as a third host: `opencode plugin add 'github:songofthewings/anniekohut-tools#main::path:plugins/sdlc'`, or `"./plugins/sdlc"` under `plugins` in `opencode.json` from a local checkout. A TypeScript plugin part (`.opencode-plugin/`, the opencode counterpart of `.claude-plugin/`; `package.json` at the plugin root is its entry point manifest) registers the subagents (`sdlc-implementer`, `sdlc-reviewer`, ...), the commands (`/sdlc-run`, `/sdlc-init`, `/sdlc-status`, `/sdlc-help`, `/sdlc-doctor`, `/sdlc-adopt`) and the ported step skills, injects `SDLC_PLUGIN_ROOT` into every Bash command, and runs both guard hooks on tool calls (V1 and V2 plugin APIs from one entrypoint).
+- New `host: opencode` in the config (schema-validated) with `models_opencode` (provider-prefixed model ids per role, alongside `models_codex`). The managed block goes to `AGENTS.md` with opencode command names; `/sdlc:init` in opencode offers the host and an `opencode.json` permission snippet instead of the `.claude/settings.json` one.
+- `roster.py` also discovers `.opencode/agent(s)`, `.opencode/skill(s)`, `~/.config/opencode` and opencode plugin packages, and for `host: opencode` emits `task`/`skill` invocations with `sdlc-` names. `adopt.py` analyses the instruction file(s) of the configured host (`AGENTS.md` for opencode, both `CLAUDE.md` and `AGENTS.md` for `host: both`) and writes a slim version plus backup of each; `doctor.py` checks the opencode CLI and reads MCP servers from `opencode.json`; `audit.py` audits `AGENTS.md` for the opencode host.
+- The ported skills are generated from the Claude skills by `scripts/port_opencode.py` (`--check` verifies they are current; `validate-all.sh` runs it). Tests: `tests/test_opencode.py`. Blocking of guarded tool calls, MCP tool naming and `models_opencode` application to subagents still need verification in a live opencode session; see `docs/sdlc/plans/002-opencode-support.md`.
+
 ### Help: short by default
 - `/sdlc:help` now prints only Start here, a one-line-per-command table and a Help block that says how to get more. `/sdlc:help --verbose` prints the full reference as before; a section flag prints one section: `--commands`, `--flow`, `--gates`, `--steps`, `--update`, `--config`, `--extend`, `--recipes`, `--files`. `/sdlc:help <command>` still shows one command; bare `flow`, `gates` and `files` still work.
 

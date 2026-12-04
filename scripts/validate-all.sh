@@ -8,6 +8,9 @@ for t in plugins/sdlc/tests/test_*.py; do
   python3 -I "$t"
 done
 
+echo "== opencode port of the skills"
+python3 -I plugins/sdlc/scripts/port_opencode.py --check
+
 if command -v claude >/dev/null 2>&1; then
   echo "== claude plugin validate"
   claude plugin validate . 

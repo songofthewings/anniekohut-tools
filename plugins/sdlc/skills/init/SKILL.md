@@ -42,10 +42,11 @@ python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/detect.py" --project "$PWD"
 
 First ask which agent host the project uses, as a single-choice question:
 1. **Claude Code (Recommended)**: `host: claude`. Instructions go to `CLAUDE.md`.
-2. Codex (experimental): `host: codex`. Instructions go to `AGENTS.md`. Codex support has not been tested end to end yet; say so.
-3. Both: `host: both`. The managed block goes to both files.
+2. opencode: `host: opencode`. Instructions go to `AGENTS.md`, and the flow is driven by the opencode commands (`/sdlc-run`, ...).
+3. Codex (experimental): `host: codex`. Instructions go to `AGENTS.md`. Codex support has not been tested end to end yet; say so.
+4. Both: `host: both`. The managed block goes to both files.
 
-Answers key: `host`. For Codex or both, tell the user that model names for Codex are set later in `models_codex` (free-form ids per role) and that the permissions allowlist snippet in step 11 is shown for Claude Code only.
+Answers key: `host`. For Codex or both, tell the user that model names for Codex are set later in `models_codex` (free-form ids per role) and for opencode in `models_opencode` (provider-prefixed ids), and that the permissions allowlist snippet in step 11 is shown for Claude Code only.
 
 Then show the detected name, languages and build files. Ask the user to confirm or correct the project name and languages (`java`, `python`, `php`). If nothing was detected, ask for them.
 Answers keys: `project.name`, `project.languages`, optional `project.description`.

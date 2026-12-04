@@ -4,7 +4,7 @@ A gated, resumable SDLC flow for Claude Code, from requirement to done report, c
 
 Install the plugin once; each project keeps only its config, templates and a short managed block in `CLAUDE.md`. Every irreversible or outward-facing action (commit, push, deploy, PR, ticket creation) goes through an explicit gate.
 
-**Status: beta (initial version).** Codex setup is in progress: `host: codex | both` exists in the config but is experimental, and Claude Code is the supported host today.
+**Status: beta (initial version).** Codex setup works partially: the flow runs with `host: codex | both`, but discovery of the project's own agents is not working yet; Claude Code is the supported host today. opencode (`host: opencode`) is implemented and experimental.
 
 **Work in progress: update often.** Fixes and new features land frequently. About once every few days, update the plugin and reload it (see [Update](#update)), then run `/sdlc:doctor` to see whether the changelog asks you to redo a config section. See `CHANGELOG.md` for what changed.
 
@@ -16,6 +16,14 @@ claude plugin install sdlc@anniekohut-tools --scope user
 ```
 
 Or, from a marketplace added elsewhere: `/plugin install sdlc --marketplace songofthewings/anniekohut-tools`.
+
+### opencode
+
+```
+opencode plugin add 'github:songofthewings/anniekohut-tools#main::path:plugins/sdlc'
+```
+
+The commands are `/sdlc-run`, `/sdlc-init`, `/sdlc-status`, `/sdlc-help`, `/sdlc-doctor` and `/sdlc-adopt`; instructions go to `AGENTS.md` (`host: opencode` in the config). From a local checkout, add `"./plugins/sdlc"` to `plugins` in `opencode.json`. `opencode plugin update` updates it (a branch target such as `#main` updates itself).
 
 ## Update
 
@@ -59,7 +67,8 @@ To update automatically: `/plugin`, Marketplaces tab, select `anniekohut-tools`,
 - The guard hooks are protection against accidents, not a security boundary: they read the text of a call and do not follow scripts or aliases, and they act only during an active run. Details in `docs/guidelines/gates.md`.
 - Custom agents and skills are found by looking in `.claude/`, `~/.claude/` and installed plugins; discovery of installed plugins depends on the plugin registry layout and has not been checked against every Claude Code version.
 - `/sdlc:adopt` sorts `CLAUDE.md` sections by keywords. Treat its proposal as a starting point and read the table before approving anything.
-- Codex (`host: codex | both`) is experimental, in progress; the guard hooks are Claude Code only.
+- Codex (`host: codex | both`) works partially: the project's own agents (`.codex/` and `~/.codex/`) are not discovered yet, so triggers and step hooks that reference them do not fire; the guard hooks are Claude Code only for Codex.
+- For opencode the guards run through the plugin's tool hooks; whether a thrown hook error blocks the call cleanly in every opencode version is still being verified.
 
 Scripts use bash and the Python standard library only.
 
