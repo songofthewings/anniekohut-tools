@@ -227,6 +227,16 @@ class HostTests(unittest.TestCase):
             files = {f for f in ("AGENTS.md", "CLAUDE.md") if os.path.exists(os.path.join(p, f))}
             self.assertEqual(files, expect)
 
+    def test_claude_model_defaults_only_for_claude_hosts(self):
+        for host, has_models in (("claude", True), ("both", True), ("codex", False), ("opencode", False)):
+            p = make_project("python-app", [])
+            code, out = run_init(p, answers={"host": host})
+            self.assertEqual(code, 0, out)
+            cfg = sdlclib.load_file(os.path.join(p, ".sdlc", "config.yaml"))
+            self.assertEqual("models" in cfg, has_models, host)
+            if has_models:
+                self.assertEqual(cfg["models"]["planner"], "opus")
+
     def test_invalid_host_rejected(self):
         p = make_project("python-app", [])
         self.assertEqual(run_init(p, answers={"host": "gemini"})[0], 1)

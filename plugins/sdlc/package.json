@@ -1,6 +1,6 @@
 {
   "name": "opencode-sdlc",
-  "version": "0.0.7",
+  "version": "0.0.8",
   "description": "Gated, resumable SDLC flow (requirements to done report) with per-project configuration",
   "license": "MIT",
   "type": "module",
@@ -8,7 +8,10 @@
     "name": "Anna Kohut",
     "url": "https://anniekohut.com"
   },
-  "repository": "https://github.com/songofthewings/anniekohut-tools",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/songofthewings/anniekohut-tools.git"
+  },
   "exports": {
     ".": "./.opencode-plugin/index.ts"
   },

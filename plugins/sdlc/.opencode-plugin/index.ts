@@ -71,7 +71,7 @@ async function server(input: any) {
       for (const c of commands) cfg.command[c.name] = { description: c.description, template: c.template }
       cfg.skills ??= {}
       cfg.skills.paths ??= []
-      cfg.skills.paths.push(path.join(PLUGIN_ROOT, "opencode", "skills"))
+      cfg.skills.paths.push(path.join(PLUGIN_ROOT, ".opencode-plugin", "skills"))
     },
     "shell.env"(_input: any, output: any) {
       const target =

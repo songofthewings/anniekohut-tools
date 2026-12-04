@@ -184,11 +184,11 @@ Ask:
 1. **Gate mode**: **strict (Recommended)** (every gate asks) or relaxed (G1, G2 and G6 may be auto-approved for a run when the user passes `--yolo-gates`; G3, G4 and G5 always ask). Set `gates.mode`.
 2. **Gate guard hook**, **on (Recommended)**: while a run is active, a hook blocks `git commit`, `git push`, `gh pr create` and `gh workflow run` unless the matching gate is recorded as approved in `state.json`. It is a guard against accidents (it reads the command text); it does not replace the gates. Sets `gates.guard`.
 3. **Docs write guard hook**, **on (Recommended)**: while a run is active, a hook blocks writing documentation files (`.md`, `.mdx`, `.rst`, `.adoc`) outside `docs.write`, and Confluence writes outside `docs.confluence.parent_page_id` and the pages recorded for the run. Code files are never affected. Sets `gates.docs_guard`. If `docs.write` is empty, say that nothing is enforced.
-4. **Models**: ask only if the user wants to change them; defaults are planner `opus`, implementer `sonnet`, reviewer `sonnet`, verifier `opus` (`inherit` means the session model).
+4. **Models** (`host: claude` or `both` only): ask only if the user wants to change them; defaults are planner `opus`, implementer `sonnet`, reviewer `sonnet`, verifier `opus` (`inherit` means the session model). These are Claude Code model tiers, written to `models`. When the host is `codex` or `opencode`, do not offer them: those hosts have no fixed model defaults — every role uses the session model unless the user sets `models_codex` (free-form ids per role) or `models_opencode` (provider-prefixed ids per role); ask only whether they want to pin models, and put the answer in the matching block.
 
 Tell the user the hooks ship with the plugin and act only in projects whose config enables them, only while a run is active (not finished or stopped, and updated in the last 24 hours), and that setting `SDLC_GUARD=off` in the environment before starting Claude switches them off for that session.
 
-Answers keys: `gates` (`mode`, `disabled`, `guard`, `docs_guard`) and `models`; both replace their whole block.
+Answers keys: `gates` (`mode`, `disabled`, `guard`, `docs_guard`) and `models` — with `host: codex` or `host: opencode`, answer with `models_codex` or `models_opencode` instead. `gates` and `models` replace their whole block.
 
 ## Tools the answers need
 

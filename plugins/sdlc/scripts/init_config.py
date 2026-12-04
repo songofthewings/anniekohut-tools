@@ -118,7 +118,6 @@ def build_defaults(facts):
     cfg["autotests"] = {"location": "none", "read_only": True}
     cfg["extensions"] = {"roster": "auto"}
     cfg["gates"] = {"mode": "strict", "disabled": [], "guard": True, "docs_guard": True}
-    cfg["models"] = {"planner": "opus", "implementer": "sonnet", "reviewer": "sonnet", "verifier": "opus"}
     return cfg
 
 
@@ -307,6 +306,10 @@ def main(argv=None):
     for block in REPLACED_BLOCKS:
         if block in overrides:
             cfg[block] = overrides[block]  # the interview answers the whole block: no leftovers from detected defaults
+    if "models" not in overrides and cfg.get("host", "claude") in ("claude", "both"):
+        # opus/sonnet are Claude Code model tiers; the codex and opencode hosts have no fixed model defaults
+        # (models_codex / models_opencode are set by the user only, per role, and merge key by key)
+        cfg["models"] = {"planner": "opus", "implementer": "sonnet", "reviewer": "sonnet", "verifier": "opus"}
     if cfg.get("deploy", {}).get("provider") == "none":
         cfg["deploy"] = {"provider": "none"}  # no leftover keys from detected defaults
 

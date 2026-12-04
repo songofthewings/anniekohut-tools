@@ -64,8 +64,14 @@ OVERRIDES = {
         ("opencode plugin check (refresh the catalog)", "opencode plugin check (report plugin updates)"),
     ],
     "init": [
-        ("that model names for Codex are set later in `models_codex` (free-form ids per role)",
-         "that model names for Codex are set later in `models_codex` and for opencode in `models_opencode` (provider-prefixed ids per role)"),
+        # after REPLACES ("Claude Code" -> "opencode", "`host: claude`" -> "`host: opencode`"); this host has no fixed model defaults
+        ("4. **Models** (`host: opencode` or `both` only): ask only if the user wants to change them; defaults are planner `opus`, "
+         "implementer `sonnet`, reviewer `sonnet`, verifier `opus` (`inherit` means the session model). These are opencode model tiers, "
+         "written to `models`. When the host is `codex` or `opencode`, do not offer them: those hosts have no fixed model defaults "
+         "— every role uses the session model unless the user sets `models_codex` (free-form ids per role) or `models_opencode` "
+         "(provider-prefixed ids per role); ask only whether they want to pin models, and put the answer in the matching block.",
+         "4. **Models**: there are no fixed model defaults — every role uses the session model unless the user sets `models_opencode` "
+         "(provider-prefixed ids per role). Ask only whether they want to pin models per role, and put the answer in `models_opencode`."),
         ("the managed block in `AGENTS.md` (and `AGENTS.md` for Codex)", "the managed block in `AGENTS.md`"),
         ("the permissions allowlist snippet in step 11 is shown for opencode only",
          "the permissions allowlist snippet in step 11 is written for opencode"),

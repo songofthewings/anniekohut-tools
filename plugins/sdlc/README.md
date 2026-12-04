@@ -19,11 +19,27 @@ Or, from a marketplace added elsewhere: `/plugin install sdlc --marketplace song
 
 ### opencode
 
+**opencode 2.\***
+
 ```
 opencode plugin add 'github:songofthewings/anniekohut-tools#main::path:plugins/sdlc'
 ```
 
-The commands are `/sdlc-run`, `/sdlc-init`, `/sdlc-status`, `/sdlc-help`, `/sdlc-doctor` and `/sdlc-adopt`; instructions go to `AGENTS.md` (`host: opencode` in the config). From a local checkout, add `"./plugins/sdlc"` to `plugins` in `opencode.json`. `opencode plugin update` updates it (a branch target such as `#main` updates itself).
+From a local checkout, add `"./plugins/sdlc"` to `plugins` in `opencode.json`. `opencode plugin update` updates it (a branch target such as `#main` updates itself).
+
+**opencode 1.19.\*** (the old `opencode-ai` npm line): there is no `opencode plugin add`. Clone the repository once and point the `plugin` key (singular) at the entrypoint — in the project's `opencode.json`, or `~/.config/opencode/opencode.json` for all projects:
+
+```bash
+git clone https://github.com/songofthewings/anniekohut-tools.git ~/anniekohut-tools
+```
+
+```json
+{ "plugin": ["file:///home/you/anniekohut-tools/plugins/sdlc/.opencode-plugin/index.ts"] }
+```
+
+Replace `/home/you` with your home directory (the path must be absolute). For a checkout inside the project, `"./plugins/sdlc/.opencode-plugin/index.ts"` works too. Update by pulling (`git -C ~/anniekohut-tools pull`) and restarting opencode. The 2.x `plugins` key is ignored by 1.19.
+
+The commands are `/sdlc-run`, `/sdlc-init`, `/sdlc-status`, `/sdlc-help`, `/sdlc-doctor` and `/sdlc-adopt`; instructions go to `AGENTS.md` (`host: opencode` in the config). The gate and docs-write guards have not yet been verified in a live opencode session (either version); `SDLC_GUARD=off` switches them off.
 
 ## Update
 
