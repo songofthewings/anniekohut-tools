@@ -22,6 +22,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import roster  # noqa: E402
+import sdlclib  # noqa: E402
 
 IGNORED_DIRS = {".git", "node_modules", "target", "build", "dist", ".venv", "venv", "__pycache__", ".idea", ".gradle", ".tox",
                 ".mypy_cache", ".pytest_cache", "vendor", ".next", "out", "coverage", ".sdlc"}
@@ -169,9 +170,13 @@ def complexity_findings(facts):
 
 # ------------------------------------------------------------------ CLAUDE.md
 
-def find_ai_md(project, files, host="claude"):
-    """The project's instruction file for the host: CLAUDE.md for Claude Code, AGENTS.md for Codex and opencode."""
-    names = ("CLAUDE.md", ".claude/CLAUDE.md") if host in ("claude", "both") else ("AGENTS.md", ".opencode/AGENTS.md")
+def find_ai_md(project, files, hosts=("claude",)):
+    """The project's instruction files for the hosts: CLAUDE.md for Claude Code, AGENTS.md for Codex and opencode."""
+    names = ()
+    if "claude" in hosts:
+        names += ("CLAUDE.md", ".claude/CLAUDE.md")
+    if "codex" in hosts or "opencode" in hosts:
+        names += ("AGENTS.md", ".opencode/AGENTS.md")
     paths = [rel for rel in names if os.path.isfile(os.path.join(project, rel))]
     base = {os.path.basename(n) for n in names}
     nested = sorted(f for f in files if os.path.basename(f) in base and f not in paths)
@@ -320,11 +325,11 @@ def churn_since(project, ts, exclude):
     return commits, len(changed), changed
 
 
-def ai_md_findings(project, files, deep, host="claude"):
+def ai_md_findings(project, files, deep, hosts=("claude",)):
     out = []
-    paths, nested = find_ai_md(project, files, host)
+    paths, nested = find_ai_md(project, files, hosts)
     if not paths:
-        out.append(finding("warn", "claude.md", "no %s in the project: every session starts without knowing the build commands, structure or conventions" % ("CLAUDE.md" if host in ("claude", "both") else "AGENTS.md"),
+        out.append(finding("warn", "claude.md", "no %s in the project: every session starts without knowing the build commands, structure or conventions" % " and ".join(n for n, h in (("CLAUDE.md", "claude"), ("AGENTS.md", "codex")) if h in hosts or (h == "codex" and "opencode" in hosts)),
                            "run /init (writes a first one), or /sdlc:adopt if you keep the rules elsewhere"))
         return out, {"exists": False}
     facts = {"exists": True, "files": paths, "nested": nested}
@@ -332,7 +337,7 @@ def ai_md_findings(project, files, deep, host="claude"):
         text = read_text(os.path.join(project, rel)) or ""
         out.append(finding("ok", "claude.md", "%s found (%d lines)" % (rel, len(text.split("\n")))))
         out += quality_findings(rel, text)
-        if host in ("claude", "both") and os.path.isfile(os.path.join(project, "CLAUDE.local.md")):
+        if "claude" in hosts and os.path.isfile(os.path.join(project, "CLAUDE.local.md")):
             gi = read_text(os.path.join(project, ".gitignore")) or ""
             if "CLAUDE.local.md" not in gi:
                 out.append(finding("warn", "claude.md", "CLAUDE.local.md exists but is not git-ignored", "add CLAUDE.local.md to .gitignore"))
@@ -556,7 +561,7 @@ def audit(project, home=None, config=None, deep=False):
     """Returns (findings, facts). Not deep: CLAUDE.md exists/size plus duplicate names. Deep: everything."""
     files = tracked_files(project)
     out, facts = [], {}
-    cm_findings, cm_facts = ai_md_findings(project, files, deep, (config or {}).get("host", "claude"))
+    cm_findings, cm_facts = ai_md_findings(project, files, deep, sdlclib.hosts_of(config))
     out += cm_findings
     facts["claude_md"] = cm_facts
     ag_findings, ag_facts = agents_findings(project, files, home, config, deep)

@@ -2,9 +2,15 @@
 """Backend for `/sdlc:adopt`: read the project's instruction file(s) and agents, propose a slimmer setup. Stdlib only.
 
 Usage: python3 -I adopt.py propose --project DIR [--home DIR] [--include-user] [--write]
+       python3 -I adopt.py propose --project DIR --sync-hosts [--apply] [--symlink]
 
-The instruction files follow the configured host: CLAUDE.md for claude, AGENTS.md for codex and opencode, both when
-host is `both` (and CLAUDE.md as a fallback when there is no config yet).
+--sync-hosts runs only the cross-host part (plan 003): which agents and skills each configured host cannot see, the files
+hostsync would write and the fields with no mapping. It prints that part as JSON and changes nothing. After the user has
+approved it, --apply (with --sync-hosts) writes the generated copies through hostsync; generated files carry the
+`generated-by: sdlc-sync` marker and hand-written files are never overwritten. The full proposal contains the same part.
+
+The instruction files follow the configured hosts: CLAUDE.md for claude, AGENTS.md for codex and opencode, both files when
+hosts has both kinds (and CLAUDE.md as a fallback when there is no config yet).
 
 Prints JSON: every section of each instruction file with a disposition (keep, move-to-config, covered-by-framework) and the
 config area it belongs to, the agents with what overlaps the framework's core agents and what looks like a specialist worth
@@ -204,6 +210,12 @@ def analyze_agent(e, core, text):
 
 # ------------------------------------------------------------------ proposal
 
+def hostsync_pending(project, cfg, home):
+    import hostsync
+    ch = hostsync.cross_host(project, cfg or {}, home)
+    return bool(ch["invisible"] or ch["files"])
+
+
 def propose(project, home=None, include_user=False):
     cfg_path = os.path.join(project, ".sdlc", "config.yaml")
     cfg = None
@@ -212,10 +224,10 @@ def propose(project, home=None, include_user=False):
             cfg = sdlclib.load_file(cfg_path)
         except (sdlclib.YamlError, OSError):
             cfg = None
-    # every instruction file of the configured host: CLAUDE.md for Claude, AGENTS.md for Codex and
-    # opencode, both when host is `both` (init_config.instruction_files owns that mapping)
+    # every instruction file of the configured hosts: CLAUDE.md for Claude, AGENTS.md for Codex and
+    # opencode (init_config.instruction_files owns that mapping)
     found = []
-    for name, style in init_config.instruction_files((cfg or {}).get("host", "claude")):
+    for name, style in init_config.instruction_files(sdlclib.hosts_of(cfg)):
         text = read_text(os.path.join(project, name))
         if text is not None:
             found.append((name, style, text))
@@ -223,12 +235,14 @@ def propose(project, home=None, include_user=False):
                if e["kind"] == "agent" and (e["scope"] == "project" or e["scope"] == "core" or (include_user and e["scope"] == "user"))]
     core = [e for e in entries if e["scope"] == "core"]
     mine = [e for e in entries if e["scope"] != "core"]
-    if not found and not mine:
+    if not found and not mine and not hostsync_pending(project, cfg, home):
         return None
     result = {"project": project, "instruction_files": [n for n, _s, _t in found],
               "claude_md_files": [], "claude_md": None, "agents": [], "hints": {}, "answers_hint": {}, "notes": []}
 
     result["has_config"] = cfg is not None
+    import hostsync
+    result["cross_host"] = hostsync.cross_host(project, cfg or {}, home)
 
     pat = re.compile(re.escape(init_config.BLOCK_BEGIN.split(" (")[0]) + r".*?" + re.escape(init_config.BLOCK_END) + r"\n?", re.S)
     for name, style, text in found:
@@ -305,6 +319,21 @@ def render_report(res):
                 lines.append("")
                 lines.append("`%s` embeds: %s. Move these to `.sdlc/config.yaml` or the project docs." % (a["ref"], "; ".join(a["embedded_facts"])))
         lines.append("")
+    ch = res.get("cross_host") or {}
+    if ch.get("invisible") or ch.get("files") or ch.get("problem"):
+        lines += ["## Other hosts (%s)" % ", ".join(ch["hosts"]), ""]
+        if ch.get("problem"):
+            lines += ["Cannot sync: %s." % ch["problem"], ""]
+        else:
+            lines.append("Source of truth: `%s`. Run `/sdlc:adopt --sync-hosts` to write the files below after you approve them." % ch["source_host"])
+            lines.append("")
+        for v in ch["invisible"]:
+            lines.append("- %s `%s` is not visible to %s" % (v["kind"], v["ref"], ", ".join(v["hosts"])))
+        for f in ch["files"]:
+            lines.append("- would %s `%s` (%s for %s)" % (f["action"], f["path"], f["kind"], f["host"]))
+        for u in ch["unmapped"]:
+            lines.append("- no exact mapping, %s for %s: %s" % (u["name"], u["host"], u["note"]))
+        lines.append("")
     if res.get("answers_hint"):
         lines += ["## Proposed config (not applied)", "", "```json", json.dumps(res["answers_hint"], indent=2), "```", ""]
     for n in res["notes"]:
@@ -338,8 +367,24 @@ def main(argv=None):
     ap.add_argument("--home")
     ap.add_argument("--include-user", action="store_true", help="also analyse agents in ~/.claude/agents")
     ap.add_argument("--write", action="store_true", help="write the proposal files under .sdlc/adopt/")
+    ap.add_argument("--sync-hosts", action="store_true", help="only the cross-host part: show what hostsync would write")
+    ap.add_argument("--apply", action="store_true", help="with --sync-hosts: write the generated copies (after approval)")
+    ap.add_argument("--symlink", action="store_true", help="with --sync-hosts: link skills instead of copying them")
     a = ap.parse_args(argv)
     project = os.path.abspath(a.project)
+    if a.sync_hosts:
+        import hostsync
+        cfg = hostsync.load_cfg(project)
+        res = hostsync.cross_host(project, cfg, a.home, a.symlink)
+        if a.apply:
+            if res["problem"]:
+                print(json.dumps(res))
+                return 1
+            items, _p = hostsync.plan(project, cfg, a.symlink)
+            res["written"] = [os.path.relpath(p, project) for p in hostsync.apply(items)]
+        json.dump(res, sys.stdout, indent=2)
+        print()
+        return 1 if res["problem"] else 0
     res = propose(project, a.home, a.include_user)
     if res is None:
         print(json.dumps({"error": "no instruction file (CLAUDE.md or AGENTS.md) and no project agents: nothing to adopt. Run /sdlc:init instead."}))

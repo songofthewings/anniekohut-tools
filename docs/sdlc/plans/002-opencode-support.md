@@ -10,6 +10,8 @@ Support the gated, resumable SDLC workflow in opencode (terminal, desktop and we
 
 opencode has no marketplace manifest to reuse. A plugin is a TypeScript package: one entrypoint that registers agents, commands, skills, tools and hooks programmatically, distributed through the opencode plugin CLI (npm specs and Git targets, including repository-subdirectory selectors). The current OpenCode 2 API provides domain transforms (`ctx.agent`, `ctx.command`, `ctx.skill`, `ctx.tool`) and runtime hooks (`ctx.tool.hook("execute.before" | "execute.after")`, `ctx.shell.hook("create.before")`); OpenCode 1 expects a default-export function returning a hooks object. One entrypoint can support both by exporting a V1 `server()` alongside the V2 `Plugin.define` result. The blocking semantics of `execute.before` and the MCP tool naming for the Confluence guard still need verification against a live install. [Building plugins](https://opencode.ai/docs/build/plugins) · [Server part](https://opencode.ai/docs/build/plugins/server)
 
+> **Update:** discovery of the project's own agents and skills for opencode is closed by [plan 003](003-multi-host-agents.md) (`.opencode/agents`, `.opencode/skills`, `.claude/skills` and `.agents/skills` are read; `hostsync.py` generates the missing copies).
+
 ## Install in opencode
 
 To install the version published on GitHub (the repository-subdirectory selector loads the plugin from this repository):

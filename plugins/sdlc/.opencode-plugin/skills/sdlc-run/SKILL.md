@@ -80,8 +80,8 @@ python3 -I "${SDLC_PLUGIN_ROOT}/scripts/roster.py" hooks --project "$PWD" --step
 
 Do the same with `--when after` once the step is `done`. For every hook in the output:
 - `type: run`: run `command` with the bash tool from the project root (the user's permission prompt applies). Show the command before you run it.
-- `type: agent`: spawn it with `invoke.subagent_type`; the brief is the absolute path of the run folder and `plan.md`, the step number and whether it runs before or after, never the chat history.
-- `type: skill`: call `skill(name: <invoke.skill>, args: "<run>")`.
+- `type: agent`: spawn it with `invoke.subagent_type` (when `invoke.fallback` is true the agent has no copy for this host: spawn a generic subagent with the body of `invoke.prompt_file` as its instructions and record `invoke.log` in the run log); the brief is the absolute path of the run folder and `plan.md`, the step number and whether it runs before or after, never the chat history.
+- `type: skill`: call `skill(name: <invoke.skill>, args: "<run>")`; with `invoke.fallback` read `invoke.follow_file` and follow it in the main session, recording `invoke.log`.
 - `type: missing`: report it, and ask whether to continue without it or stop.
 
 A hook that fails (non-zero exit, a failed agent) stops the run for the user: say what failed and offer to retry, to continue without it, or to stop. Hooks never replace gates and never approve one. Note each hook that ran in the step's `note` (`state.py step ... --note "hooks: before 1, after 1"`) so the report can list them. Steps that are skipped or outside the range run no hooks.

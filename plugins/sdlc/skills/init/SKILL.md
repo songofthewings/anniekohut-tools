@@ -12,7 +12,7 @@ Interview the user, then let the script write the files. You never hand-write `.
 Rules:
 - Detect first, propose, then ask the user to confirm. Ask in small groups (at most 4 questions per `AskUserQuestion` call). If `AskUserQuestion` is not available in this context, ask the same questions as a numbered list in plain text.
 - Put the recommended option first and mark it "(Recommended)".
-- Change nothing outside `.sdlc/`, the docs directories named in the config, `.gitignore` and the managed block in `CLAUDE.md` (and `AGENTS.md` for Codex), and only after the user has seen the diff.
+- Change nothing outside `.sdlc/`, the docs directories named in the config, `.gitignore` and the managed block in `CLAUDE.md` and `AGENTS.md`, and only after the user has seen the diff.
 - Secrets never go in the config. Machine-specific values (a local tool path such as the Maven location) go under `_local.tools` in the answers, which writes `.sdlc/config.local.yaml`.
 - If `$ARGUMENTS` contains `--section NAME`, run only the matching step below and pass `--section NAME` to the script. Mapping: identity=step 1, tracker=step 2, docs=step 3, build=step 4, conventions=step 6, deploy=step 5, review=step 7, autotests=step 8, extensions=step 9, autonomy=step 10.
 
@@ -40,13 +40,16 @@ python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/detect.py" --project "$PWD"
 
 ## Step 1. Identity
 
-First ask which agent host the project uses, as a single-choice question:
-1. **Claude Code (Recommended)**: `host: claude`. Instructions go to `CLAUDE.md`.
-2. opencode: `host: opencode`. Instructions go to `AGENTS.md`, and the flow is driven by the opencode commands (`/sdlc-run`, ...).
-3. Codex (experimental): `host: codex`. Instructions go to `AGENTS.md`. Codex support has not been tested end to end yet; say so.
-4. Both: `host: both`. The managed block goes to both files.
+First ask which AI hosts the project uses, as a multi-select question (checkmarks): the user ticks one to three of the options below, at least one. Preselect the host this session runs in.
+1. **Claude Code**: `claude`. Instructions go to `CLAUDE.md`.
+2. **Codex** (experimental): `codex`. Instructions go to `AGENTS.md`. Codex support has not been tested end to end yet; say so.
+3. **opencode** (experimental): `opencode`. Instructions go to `AGENTS.md`, and the flow is driven by the opencode commands (`/sdlc-run`, ...).
 
-Answers key: `host`. For Codex or both, tell the user that model names for Codex are set later in `models_codex` (free-form ids per role) and for opencode in `models_opencode` (provider-prefixed ids), and that the permissions allowlist snippet in step 11 is shown for Claude Code only.
+`AGENTS.md` is shared by Codex and opencode and is written once. A project's own agents and skills live in each host's own folder; `/sdlc:doctor` reports the ones a ticked host cannot see.
+
+When more than one host is ticked, ask a single-choice question: **which host's agents and skills are the source of truth?** The options are the ticked hosts (put the one whose folder already holds agents or skills first; do not preselect when none does). The other hosts get generated copies of that host's agents and skills. Answers key: `source_host`. With one host, do not ask.
+
+Answers key: `hosts`, a list such as `["claude", "opencode"]`. When Codex or opencode is ticked, tell the user that model names for Codex are set later in `models_codex` (free-form ids per role) and for opencode in `models_opencode` (provider-prefixed ids), and that the permissions allowlist snippet in step 11 is shown for Claude Code only.
 
 Then show the detected name, languages and build files. Ask the user to confirm or correct the project name and languages (`java`, `python`, `php`). If nothing was detected, ask for them.
 Answers keys: `project.name`, `project.languages`, optional `project.description`.
@@ -184,11 +187,11 @@ Ask:
 1. **Gate mode**: **strict (Recommended)** (every gate asks) or relaxed (G1, G2 and G6 may be auto-approved for a run when the user passes `--yolo-gates`; G3, G4 and G5 always ask). Set `gates.mode`.
 2. **Gate guard hook**, **on (Recommended)**: while a run is active, a hook blocks `git commit`, `git push`, `gh pr create` and `gh workflow run` unless the matching gate is recorded as approved in `state.json`. It is a guard against accidents (it reads the command text); it does not replace the gates. Sets `gates.guard`.
 3. **Docs write guard hook**, **on (Recommended)**: while a run is active, a hook blocks writing documentation files (`.md`, `.mdx`, `.rst`, `.adoc`) outside `docs.write`, and Confluence writes outside `docs.confluence.parent_page_id` and the pages recorded for the run. Code files are never affected. Sets `gates.docs_guard`. If `docs.write` is empty, say that nothing is enforced.
-4. **Models** (`host: claude` or `both` only): ask only if the user wants to change them; defaults are planner `opus`, implementer `sonnet`, reviewer `sonnet`, verifier `opus` (`inherit` means the session model). These are Claude Code model tiers, written to `models`. When the host is `codex` or `opencode`, do not offer them: those hosts have no fixed model defaults — every role uses the session model unless the user sets `models_codex` (free-form ids per role) or `models_opencode` (provider-prefixed ids per role); ask only whether they want to pin models, and put the answer in the matching block.
+4. **Models** (only when `claude` is in `hosts`): ask only if the user wants to change them; defaults are planner `opus`, implementer `sonnet`, reviewer `sonnet`, verifier `opus` (`inherit` means the session model). These are Claude Code model tiers, written to `models`. For `codex` and `opencode` do not offer them: those hosts have no fixed model defaults — every role uses the session model unless the user sets `models_codex` (free-form ids per role) or `models_opencode` (provider-prefixed ids per role); ask only whether they want to pin models, and put the answer in the matching block.
 
 Tell the user the hooks ship with the plugin and act only in projects whose config enables them, only while a run is active (not finished or stopped, and updated in the last 24 hours), and that setting `SDLC_GUARD=off` in the environment before starting Claude switches them off for that session.
 
-Answers keys: `gates` (`mode`, `disabled`, `guard`, `docs_guard`) and `models` — with `host: codex` or `host: opencode`, answer with `models_codex` or `models_opencode` instead. `gates` and `models` replace their whole block.
+Answers keys: `gates` (`mode`, `disabled`, `guard`, `docs_guard`) and `models` — for `codex` or `opencode`, answer with `models_codex` or `models_opencode` instead. `gates` and `models` replace their whole block.
 
 ## Tools the answers need
 

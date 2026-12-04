@@ -38,11 +38,12 @@ def call(mod, *argv):
     return code, (json.loads(text) if text.strip().startswith(("{", "[")) else text)
 
 
-def project(host="opencode", agents=True, instructions=True):
+def project(host="opencode", agents=True, instructions=True):  # host: a host name, "both" (all three) or a list
     d = tempfile.mkdtemp(prefix="sdlc-oc-")
     subprocess.run(["git", "-C", d, "init", "-q", "-b", "main"], check=True)
     spit(os.path.join(d, ".sdlc", "config.yaml"),
-         "schema: 1\nhost: %s\nproject: {name: x, languages: [python]}\nvcs: {base_branch: main}\n" % host)
+         "schema: 1\nhosts: [%s]\nproject: {name: x, languages: [python]}\nvcs: {base_branch: main}\n"
+         % ", ".join(sdlclib.LEGACY_HOSTS.get(host, host) if isinstance(host, str) else host))
     if agents:
         spit(os.path.join(d, ".opencode", "agent", "helper.md"), AGENT_MD)
         spit(os.path.join(d, ".opencode", "skills", "thing", "SKILL.md"), SKILL_MD)
@@ -119,7 +120,7 @@ class InitTests(unittest.TestCase):
         facts = {"name": "x", "languages": ["python"], "git": {"is_repo": True, "ticket_prefixes": [], "github_repo": False},
                  "builds": [{"tool": "python", "has_ruff": True}], "github_workflows": [], "pr_template": None}
         cfg = init_config.build_defaults(facts)
-        cfg["host"] = "opencode"
+        cfg["hosts"] = ["opencode"]
         changes, _notes, final = init_config.plan_changes(d, cfg, {}, facts, None, True)
         agents_md = [c for c in changes if c["path"] == os.path.join(d, "AGENTS.md")]
         self.assertTrue(agents_md, "the managed block must go to AGENTS.md")
@@ -151,7 +152,9 @@ class RosterTests(unittest.TestCase):
         core = entries["sdlc:implementer"]
         self.assertEqual(roster.invocation(core), {"tool": "Agent", "subagent_type": "sdlc:implementer"})
         self.assertEqual(roster.invocation(core, "opencode"), {"tool": "task", "subagent_type": "sdlc-implementer"})
-        self.assertEqual(roster.invocation(entries["project:helper"]), {"tool": "Agent", "subagent_type": "helper"})
+        # an opencode-only agent has no copy Claude reads: plan 003 step 5 runs it as a generic subagent
+        fb = roster.invocation(entries["project:helper"])
+        self.assertEqual((fb["tool"], fb["subagent_type"], fb["fallback"]), ("Agent", "general-purpose", True))
         self.assertEqual(roster.invocation(entries["project:helper"], "opencode"), {"tool": "task", "subagent_type": "helper"})
         self.assertEqual(roster.invocation(entries["project:thing"], "opencode"), {"tool": "skill", "skill": "thing"})
 

@@ -4,7 +4,7 @@ A gated, resumable SDLC flow for Claude Code, from requirement to done report, c
 
 Install the plugin once; each project keeps only its config, templates and a short managed block in `CLAUDE.md`. Every irreversible or outward-facing action (commit, push, deploy, PR, ticket creation) goes through an explicit gate.
 
-**Status: beta (initial version).** Codex setup works partially: the flow runs with `host: codex | both`, but discovery of the project's own agents is not working yet; Claude Code is the supported host today. opencode (`host: opencode`) is implemented and experimental.
+**Status: beta (initial version).** Codex setup works partially: the flow runs with `hosts: [codex]` (or any list that includes it), and the project's own agents and skills are found for every configured host (`.codex/agents`, `.agents/skills`, `.opencode/`), with `/sdlc:adopt --sync-hosts` generating the missing native copies; Claude Code is the supported host today. opencode (`hosts: [opencode]`) is implemented and experimental.
 
 **Work in progress: update often.** Fixes and new features land frequently. About once every few days, update the plugin and reload it (see [Update](#update)), then run `/sdlc:doctor` to see whether the changelog asks you to redo a config section. See `CHANGELOG.md` for what changed.
 
@@ -39,7 +39,7 @@ git clone https://github.com/songofthewings/anniekohut-tools.git ~/anniekohut-to
 
 Replace `/home/you` with your home directory (the path must be absolute). For a checkout inside the project, `"./plugins/sdlc/.opencode-plugin/index.ts"` works too. Update by pulling (`git -C ~/anniekohut-tools pull`) and restarting opencode. The 2.x `plugins` key is ignored by 1.19.
 
-The commands are `/sdlc-run`, `/sdlc-init`, `/sdlc-status`, `/sdlc-help`, `/sdlc-doctor` and `/sdlc-adopt`; instructions go to `AGENTS.md` (`host: opencode` in the config). The gate and docs-write guards have not yet been verified in a live opencode session (either version); `SDLC_GUARD=off` switches them off.
+The commands are `/sdlc-run`, `/sdlc-init`, `/sdlc-status`, `/sdlc-help`, `/sdlc-doctor` and `/sdlc-adopt`; instructions go to `AGENTS.md` (`opencode` in `hosts` in the config). The gate and docs-write guards have not yet been verified in a live opencode session (either version); `SDLC_GUARD=off` switches them off.
 
 ## Update
 
@@ -83,7 +83,7 @@ To update automatically: `/plugin`, Marketplaces tab, select `anniekohut-tools`,
 - The guard hooks are protection against accidents, not a security boundary: they read the text of a call and do not follow scripts or aliases, and they act only during an active run. Details in `docs/guidelines/gates.md`.
 - Custom agents and skills are found by looking in `.claude/`, `~/.claude/` and installed plugins; discovery of installed plugins depends on the plugin registry layout and has not been checked against every Claude Code version.
 - `/sdlc:adopt` sorts `CLAUDE.md` sections by keywords. Treat its proposal as a starting point and read the table before approving anything.
-- Codex (`host: codex | both`) works partially: the project's own agents (`.codex/` and `~/.codex/`) are not discovered yet, so triggers and step hooks that reference them do not fire; the guard hooks are Claude Code only for Codex.
+- Codex (`codex` in `hosts`) works partially: the project's own agents are discovered (`.codex/agents`, `.agents/skills`) and synced from `source_host` (see below); the guard hooks are Claude Code only for Codex.
 - For opencode the guards run through the plugin's tool hooks; whether a thrown hook error blocks the call cleanly in every opencode version is still being verified.
 
 Scripts use bash and the Python standard library only.
@@ -91,3 +91,7 @@ Scripts use bash and the Python standard library only.
 Plan: `docs/sdlc/plans/000-framework-implementation-plan.md` in the marketplace repo. Test locally with `claude --plugin-dir <path_to_base_dir>/plugins/sdlc`.
 
 Author: Anna Kohut, [anniekohut.com](https://anniekohut.com). MIT licence.
+
+## Several hosts: your own agents and skills
+
+With more than one host in `hosts`, set `source_host` (the host whose `.claude/agents`, `.opencode/agents` or `.codex/agents` you maintain by hand). `/sdlc:adopt --sync-hosts` shows which agents and skills the other hosts cannot see and, after you approve, writes native copies marked `generated-by: sdlc-sync` (commit them). Hand-written files are never overwritten. `/sdlc:doctor` warns about invisible, stale and hand-edited copies; CI can run `python3 -I plugins/sdlc/scripts/hostsync.py --check`. Until a copy exists, the run falls back to a generic subagent that gets the source agent's body as its instructions, and says so in the run log. Design: `docs/sdlc/plans/003-multi-host-agents.md`.

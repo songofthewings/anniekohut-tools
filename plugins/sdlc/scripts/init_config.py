@@ -29,7 +29,7 @@ import sdlclib  # noqa: E402
 import detect as detect_mod  # noqa: E402
 
 SECTIONS = {
-    "identity": ["host", "project"],
+    "identity": ["hosts", "host", "source_host", "project"],
     "tracker": ["tickets"],
     "docs": ["docs"],
     "build": ["build"],
@@ -65,7 +65,7 @@ def build_defaults(facts):
     langs = facts["languages"]
     git = facts["git"]
     prefixes = git.get("ticket_prefixes", []) if git.get("is_repo") else []
-    cfg = {"schema": sdlclib.SCHEMA_VERSION, "host": "claude",
+    cfg = {"schema": sdlclib.SCHEMA_VERSION, "hosts": ["claude"],
            "project": {"name": facts["name"], "languages": langs}}
 
     trackers = ["jira"] if prefixes else (["github"] if git.get("github_repo") else [])
@@ -134,12 +134,20 @@ def render_commit_template(style, fmt="short"):
     return text.rstrip() + "\n"
 
 
-def instruction_files(host):
+def instruction_files(hosts):
     """Project instruction files that get the managed block, with their host's command style:
-    CLAUDE.md (Claude Code), AGENTS.md (Codex, opencode). `both` means Claude Code plus Codex."""
-    return {"claude": [("CLAUDE.md", "claude")], "codex": [("AGENTS.md", "codex")],
-            "opencode": [("AGENTS.md", "opencode")],
-            "both": [("CLAUDE.md", "claude"), ("AGENTS.md", "codex")]}.get(host, [])
+    CLAUDE.md (Claude Code), AGENTS.md (Codex, opencode). AGENTS.md is written once; when Codex and opencode are
+    both configured the block uses the Codex style (colon names), since the two share one file."""
+    if isinstance(hosts, str):
+        hosts = sdlclib.LEGACY_HOSTS.get(hosts, [])
+    out = []
+    if "claude" in hosts:
+        out.append(("CLAUDE.md", "claude"))
+    if "codex" in hosts:
+        out.append(("AGENTS.md", "codex"))
+    elif "opencode" in hosts:
+        out.append(("AGENTS.md", "opencode"))
+    return out
 
 
 def render_claude_block(cfg, style="claude"):
@@ -230,7 +238,7 @@ def plan_changes(project, cfg, answers, facts, section, force):
     if new_gi != (old_gi or ""):
         changes.append({"path": gi, "content": new_gi, "action": "update" if old_gi is not None else "create"})
 
-    for fname, style in instruction_files(cfg.get("host", "claude")):
+    for fname, style in instruction_files(sdlclib.hosts_of(cfg)):
         cm = os.path.join(project, fname)
         old_cm = read_text(cm)
         new_cm = merge_claude_md(old_cm, render_claude_block(cfg, style))
@@ -302,11 +310,13 @@ def main(argv=None):
 
     facts = detect_mod.detect(project)
     overrides = {k: v for k, v in answers.items() if not k.startswith("_")}
+    if "host" in overrides and overrides["host"] in sdlclib.LEGACY_HOSTS and "hosts" not in overrides:
+        overrides["hosts"] = sdlclib.LEGACY_HOSTS[overrides.pop("host")]  # the old single-choice answer
     cfg = sdlclib.deep_merge(build_defaults(facts), overrides)
     for block in REPLACED_BLOCKS:
         if block in overrides:
             cfg[block] = overrides[block]  # the interview answers the whole block: no leftovers from detected defaults
-    if "models" not in overrides and cfg.get("host", "claude") in ("claude", "both"):
+    if "models" not in overrides and "claude" in sdlclib.hosts_of(cfg):
         # opus/sonnet are Claude Code model tiers; the codex and opencode hosts have no fixed model defaults
         # (models_codex / models_opencode are set by the user only, per role, and merge key by key)
         cfg["models"] = {"planner": "opus", "implementer": "sonnet", "reviewer": "sonnet", "verifier": "opus"}

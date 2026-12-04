@@ -52,6 +52,7 @@ export function runGuard(mode: "gate" | "docs", event: Record<string, unknown>):
     const r = spawnSync("python3", ["-I", path.join(PLUGIN_ROOT, "scripts", "guard.py"), mode], {
       input: JSON.stringify(event),
       timeout: 10_000,
+      env: { ...process.env, SDLC_HOST: "opencode" },
     })
     if (r.error) return { block: false, reason: String(r.error) }
     const stderr = (r.stderr ?? "").toString().trim()

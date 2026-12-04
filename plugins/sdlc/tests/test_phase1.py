@@ -215,31 +215,89 @@ class HostTests(unittest.TestCase):
     def test_default_is_claude_only(self):
         p = make_project("maven-app", [])
         run_init(p)
-        self.assertEqual(sdlclib.load_file(os.path.join(p, ".sdlc", "config.yaml"))["host"], "claude")
+        self.assertEqual(sdlclib.load_file(os.path.join(p, ".sdlc", "config.yaml"))["hosts"], ["claude"])
         self.assertTrue(os.path.exists(os.path.join(p, "CLAUDE.md")))
         self.assertFalse(os.path.exists(os.path.join(p, "AGENTS.md")))
 
-    def test_codex_and_both(self):
-        for host, expect in (("codex", {"AGENTS.md"}), ("both", {"AGENTS.md", "CLAUDE.md"})):
+    def test_host_selections_write_the_instruction_files(self):
+        cases = ((["codex"], {"AGENTS.md"}), (["opencode"], {"AGENTS.md"}), (["claude", "codex"], {"AGENTS.md", "CLAUDE.md"}),
+                 (["codex", "opencode"], {"AGENTS.md"}), (["claude", "codex", "opencode"], {"AGENTS.md", "CLAUDE.md"}))
+        for hosts, expect in cases:
             p = make_project("python-app", [])
-            code, out = run_init(p, answers={"host": host, "models_codex": {"planner": "some-model"}})
+            code, out = run_init(p, answers={"hosts": hosts, "models_codex": {"planner": "some-model"}})
             self.assertEqual(code, 0, out)
+            self.assertEqual(sdlclib.load_file(os.path.join(p, ".sdlc", "config.yaml"))["hosts"], hosts)
             files = {f for f in ("AGENTS.md", "CLAUDE.md") if os.path.exists(os.path.join(p, f))}
-            self.assertEqual(files, expect)
+            self.assertEqual(files, expect, hosts)
 
-    def test_claude_model_defaults_only_for_claude_hosts(self):
-        for host, has_models in (("claude", True), ("both", True), ("codex", False), ("opencode", False)):
+    def test_legacy_host_answer_becomes_hosts(self):
+        for host, hosts in (("codex", ["codex"]), ("both", ["claude", "codex", "opencode"])):
             p = make_project("python-app", [])
             code, out = run_init(p, answers={"host": host})
             self.assertEqual(code, 0, out)
             cfg = sdlclib.load_file(os.path.join(p, ".sdlc", "config.yaml"))
-            self.assertEqual("models" in cfg, has_models, host)
+            self.assertEqual(cfg["hosts"], hosts)
+            self.assertNotIn("host", cfg)
+
+    def test_claude_model_defaults_only_when_claude_is_a_host(self):
+        for hosts, has_models in ((["claude"], True), (["claude", "codex"], True), (["codex"], False), (["opencode"], False),
+                                  (["codex", "opencode"], False)):
+            p = make_project("python-app", [])
+            code, out = run_init(p, answers={"hosts": hosts})
+            self.assertEqual(code, 0, out)
+            cfg = sdlclib.load_file(os.path.join(p, ".sdlc", "config.yaml"))
+            self.assertEqual("models" in cfg, has_models, hosts)
             if has_models:
                 self.assertEqual(cfg["models"]["planner"], "opus")
 
-    def test_invalid_host_rejected(self):
+    def test_invalid_hosts_rejected(self):
+        for bad in (["gemini"], [], ["claude", "claude"], ["claude", "codex", "opencode", "claude"], "claude"):
+            p = make_project("python-app", [])
+            self.assertEqual(run_init(p, answers={"hosts": bad})[0], 1, bad)
         p = make_project("python-app", [])
         self.assertEqual(run_init(p, answers={"host": "gemini"})[0], 1)
+
+    def test_source_host_must_be_one_of_hosts(self):
+        base = {"schema": 1, "project": {"name": "x"}}
+        def where(cfg, level):
+            return [f["where"] for f in sdlclib.check_config(cfg) if f["level"] == level]
+        self.assertIn("source_host", where(dict(base, hosts=["claude", "codex"]), "warn"))
+        self.assertNotIn("source_host", where(dict(base, hosts=["claude", "codex"], source_host="codex"), "warn"))
+        self.assertNotIn("source_host", where(dict(base, hosts=["claude"]), "warn"))
+        self.assertIn("source_host", where(dict(base, hosts=["claude", "codex"], source_host="opencode"), "error"))
+
+    def test_init_writes_source_host(self):
+        p = make_project("python-app", [])
+        code, out = run_init(p, answers={"hosts": ["claude", "opencode"], "source_host": "opencode"})
+        self.assertEqual(code, 0, out)
+        cfg = sdlclib.load_file(os.path.join(p, ".sdlc", "config.yaml"))
+        self.assertEqual(cfg["source_host"], "opencode")
+        p = make_project("python-app", [])
+        self.assertEqual(run_init(p, answers={"hosts": ["claude"], "source_host": "codex"})[0], 1)
+
+    def test_hosts_of_and_active_host(self):
+        self.assertEqual(sdlclib.hosts_of({}), ["claude"])
+        self.assertEqual(sdlclib.hosts_of({"host": "both"}), ["claude", "codex", "opencode"])
+        self.assertEqual(sdlclib.hosts_of({"hosts": ["opencode", "claude"]}), ["opencode", "claude"])
+        cfg = {"hosts": ["claude", "opencode"]}
+        old = os.environ.pop("SDLC_HOST", None)
+        try:
+            self.assertEqual(sdlclib.active_host(cfg), "claude")
+            os.environ["SDLC_HOST"] = "opencode"
+            self.assertEqual(sdlclib.active_host(cfg), "opencode")
+            os.environ["SDLC_HOST"] = "codex"  # not configured: ignored
+            self.assertEqual(sdlclib.active_host(cfg), "claude")
+        finally:
+            os.environ.pop("SDLC_HOST", None)
+            if old is not None:
+                os.environ["SDLC_HOST"] = old
+
+    def test_legacy_host_config_warns_and_both_keys_error(self):
+        base = {"schema": 1, "project": {"name": "x"}}
+        warns = sdlclib.check_config(dict(base, host="both"))
+        self.assertEqual([f["level"] for f in warns if f["where"] == "host"], ["warn"])
+        errs = sdlclib.check_config(dict(base, host="claude", hosts=["claude"]))
+        self.assertTrue(any(f["level"] == "error" and f["where"] == "hosts" for f in errs))
 
     def test_old_config_without_host_is_valid(self):
         self.assertEqual([f for f in sdlclib.check_config({"schema": 1, "project": {"name": "x"}})

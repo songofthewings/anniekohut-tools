@@ -50,6 +50,7 @@ async function setup(ctx: any): Promise<() => void> {
   await ctx.shell.hook("create.before", (event: any) => {
     event.env ??= {}
     event.env.SDLC_PLUGIN_ROOT = PLUGIN_ROOT
+    event.env.SDLC_HOST = "opencode"
   })
 
   await ctx.tool.hook("execute.before", (event: any) => {
@@ -76,7 +77,10 @@ async function server(input: any) {
     "shell.env"(_input: any, output: any) {
       const target =
         output && typeof output === "object" ? (output.env && typeof output.env === "object" ? output.env : output) : null
-      if (target) target.SDLC_PLUGIN_ROOT = PLUGIN_ROOT
+      if (target) {
+        target.SDLC_PLUGIN_ROOT = PLUGIN_ROOT
+        target.SDLC_HOST = "opencode"
+      }
     },
     async "tool.execute.before"(inp: any, output: any) {
       guardCheck(inp?.tool, output?.args ?? inp?.args, cwd)

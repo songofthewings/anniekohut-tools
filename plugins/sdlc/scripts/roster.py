@@ -82,23 +82,44 @@ def parse_frontmatter(text):
 
 # ------------------------------------------------------------------ discovery
 
-def entry(kind, scope, name, desc, path, plugin=None):
+GEN_MARKER = "sdlc-sync"  # `generated-by: sdlc-sync` in the frontmatter (or a leading # comment in TOML) marks a generated copy
+
+# Which hosts read a project folder: (agents, skills). opencode also reads the Claude and shared skill folders.
+AGENT_READERS = {".claude/agents": ("claude",), ".opencode/agents": ("opencode",), ".opencode/agent": ("opencode",),
+                 ".codex/agents": ("codex",)}
+SKILL_READERS = {".claude/skills": ("claude", "opencode"), ".opencode/skills": ("opencode",), ".opencode/skill": ("opencode",),
+                 ".agents/skills": ("codex", "opencode")}
+
+
+def generated_marker(text):
+    """{'generated': bool, 'source_hash': str|None} from the head of an agent or skill file (markdown or TOML)."""
+    fm = parse_frontmatter(text)
+    if not fm:
+        fm = dict(re.findall(r"^#\s*([A-Za-z][\w-]*):\s*(.*?)\s*$", text or "", re.M))
+    return {"generated": fm.get("generated-by") == GEN_MARKER, "source_hash": fm.get("source-hash") or None}
+
+
+def entry(kind, scope, name, desc, path, plugin=None, readers=None, text=None):
     ref = "%s:%s" % (plugin if plugin else scope, name)
+    mark = generated_marker(text)
     return {"ref": ref, "kind": kind, "scope": scope, "plugin": plugin, "name": name,
-            "description": (desc or "").strip(), "path": path}
+            "description": (desc or "").strip(), "path": path,
+            "readers": list(readers) if readers else [], "generated": mark["generated"], "source_hash": mark["source_hash"]}
 
 
-def scan_dir(base, scope, plugin=None):
+def scan_dir(base, scope, plugin=None, readers=("claude",), skill_readers=None):
     """Agents are `<base>/agents/*.md`; skills are `<base>/skills/<name>/SKILL.md`."""
     found = []
     for path in sorted(glob.glob(os.path.join(base, "agents", "*.md"))):
-        fm = parse_frontmatter(read_head(path))
+        text = read_head(path)
+        fm = parse_frontmatter(text)
         name = fm.get("name") or os.path.splitext(os.path.basename(path))[0]
-        found.append(entry("agent", scope, name, fm.get("description"), path, plugin))
+        found.append(entry("agent", scope, name, fm.get("description"), path, plugin, readers, text))
     for path in sorted(glob.glob(os.path.join(base, "skills", "*", "SKILL.md"))):
-        fm = parse_frontmatter(read_head(path))
+        text = read_head(path)
+        fm = parse_frontmatter(text)
         name = fm.get("name") or os.path.basename(os.path.dirname(path))
-        found.append(entry("skill", scope, name, fm.get("description"), path, plugin))
+        found.append(entry("skill", scope, name, fm.get("description"), path, plugin, skill_readers or readers, text))
     return found
 
 
@@ -107,15 +128,56 @@ def scan_opencode(base, scope, plugin=None):
     found = []
     for sub in ("agent", "agents"):
         for path in sorted(glob.glob(os.path.join(base, sub, "*.md"))):
-            fm = parse_frontmatter(read_head(path))
+            text = read_head(path)
+            fm = parse_frontmatter(text)
             name = fm.get("name") or os.path.splitext(os.path.basename(path))[0]
-            found.append(entry("agent", scope, name, fm.get("description"), path, plugin))
+            found.append(entry("agent", scope, name, fm.get("description"), path, plugin, ("opencode",), text))
     for sub in ("skill", "skills"):
         for path in sorted(glob.glob(os.path.join(base, sub, "*", "SKILL.md"))):
-            fm = parse_frontmatter(read_head(path))
+            text = read_head(path)
+            fm = parse_frontmatter(text)
             name = fm.get("name") or os.path.basename(os.path.dirname(path))
-            found.append(entry("skill", scope, name, fm.get("description"), path, plugin))
+            found.append(entry("skill", scope, name, fm.get("description"), path, plugin, ("opencode",), text))
     return found
+
+
+def scan_codex(base, scope):
+    """Codex layout under a project or home: agents `<base>/.codex/agents/*.toml`, skills `<base>/.agents/skills/<n>/SKILL.md`."""
+    found = []
+    for path in sorted(glob.glob(os.path.join(base, ".codex", "agents", "*.toml"))):
+        text = read_head(path)
+        m = lambda key: (re.search(r"^%s\s*=\s*[\"']([^\n]*?)[\"']\s*$" % key, text or "", re.M) or [None, None])[1]
+        name = m("name") or os.path.splitext(os.path.basename(path))[0]
+        found.append(entry("agent", scope, name, m("description"), path, None, ("codex",), text))
+    for path in sorted(glob.glob(os.path.join(base, ".agents", "skills", "*", "SKILL.md"))):
+        text = read_head(path)
+        fm = parse_frontmatter(text)
+        name = fm.get("name") or os.path.basename(os.path.dirname(path))
+        found.append(entry("skill", scope, name, fm.get("description"), path, None, ("codex", "opencode"), text))
+    return found
+
+
+def annotate_visibility(roster):
+    """Set `hosts_visible` on every entry: the hosts that read at least one copy of the same kind, scope and name.
+    Core entries are visible to every host (the plugin is installed in each)."""
+    seen = {}
+    for e in roster:
+        seen.setdefault((e["kind"], e["scope"], e["plugin"], e["name"]), set()).update(e["readers"])
+    for e in roster:
+        e["hosts_visible"] = list(sdlclib.HOSTS) if e["scope"] == "core" else \
+            [h for h in sdlclib.HOSTS if h in seen[(e["kind"], e["scope"], e["plugin"], e["name"])]]
+    return roster
+
+
+def invisible_hosts(roster, hosts):
+    """[(entry, [hosts it is not visible to])] for project and user entries; `hosts` are the configured hosts."""
+    out = []
+    for e in roster:
+        if e["scope"] in ("project", "user") and e.get("hosts_visible") is not None:
+            missing = [h for h in hosts if h not in e["hosts_visible"]]
+            if missing:
+                out.append((e, missing))
+    return out
 
 
 def installed_plugin_dirs(home):
@@ -164,11 +226,13 @@ def discover(project, home=None, include_core=True):
         for path in sorted(glob.glob(os.path.join(core, "*.md"))):
             fm = parse_frontmatter(read_head(path))
             name = fm.get("name") or os.path.splitext(os.path.basename(path))[0]
-            out.append(entry("agent", "core", name, fm.get("description"), path, plugin="sdlc"))
-    out += scan_dir(os.path.join(project, ".claude"), "project")
-    out += scan_dir(os.path.join(home, ".claude"), "user")
+            out.append(entry("agent", "core", name, fm.get("description"), path, plugin="sdlc", readers=sdlclib.HOSTS))
+    out += scan_dir(os.path.join(project, ".claude"), "project", skill_readers=("claude", "opencode"))
+    out += scan_dir(os.path.join(home, ".claude"), "user", skill_readers=("claude", "opencode"))
     out += scan_opencode(os.path.join(project, ".opencode"), "project")
     out += scan_opencode(os.path.join(home, ".config", "opencode"), "user")
+    out += scan_codex(project, "project")
+    out += scan_codex(home, "user")
     for pdir in installed_plugin_dirs(home):
         pname = plugin_name(pdir)
         if pname == "sdlc":
@@ -190,30 +254,38 @@ def discover(project, home=None, include_core=True):
         if key not in seen:
             seen.add(key)
             uniq.append(e)
-    return uniq
+    return annotate_visibility(uniq)
 
 
 # ------------------------------------------------------------------ references
 
-def resolve(ref, roster):
-    """Return the roster entry for `ref`, preferring an agent over a skill of the same ref, or None."""
+def resolve(ref, roster, host=None):
+    """Return the roster entry for `ref`, preferring an agent over a skill of the same ref, or None.
+    With `host`, a copy that host reads wins (a hand-written one before a generated one), else any copy (the fallback source)."""
     if not isinstance(ref, str):
         return None
     if ":" not in ref:
         ref = "sdlc:" + ref  # a bare name means a core agent
     hits = [e for e in roster if e["ref"] == ref]
-    hits.sort(key=lambda e: 0 if e["kind"] == "agent" else 1)
+
+    def rank(e):
+        native = host is None or host in e.get("readers", [])
+        return (0 if e["kind"] == "agent" else 1, 0 if native else 1, 1 if e.get("generated") else 0)
+    hits.sort(key=rank)
     return hits[0] if hits else None
 
 
 def host_of(cfg):
-    return (cfg or {}).get("host", "claude")
+    """The host this session runs under (SDLC_HOST, else the first configured host)."""
+    return sdlclib.active_host(cfg)
 
 
 def invocation(e, host="claude"):
     """How the main session addresses the entry: the Agent/subagent_type or Skill name, for the host's tools.
     opencode registers the core agents and skills with an sdlc- prefix (sdlc-implementer, sdlc-analyze)."""
     oc = host == "opencode"
+    if e["scope"] in ("project", "user") and host not in (e.get("hosts_visible") or [host]):
+        return fallback_invocation(e, host)
     if e["kind"] == "agent":
         if e["scope"] == "core":
             return {"tool": "task" if oc else "Agent", "subagent_type": ("sdlc-" + e["name"]) if oc else "sdlc:%s" % e["name"]}
@@ -225,6 +297,23 @@ def invocation(e, host="claude"):
     if e["scope"] in ("project", "user"):
         return {"tool": "skill" if oc else "Skill", "skill": e["name"]}
     return {"tool": "skill" if oc else "Skill", "skill": "%s:%s" % (e["plugin"], e["name"])}
+
+
+GENERIC_AGENT = {"claude": "general-purpose", "opencode": "general", "codex": "general-purpose"}
+
+
+def fallback_invocation(e, host):
+    """The entry has no copy the host can read (run `/sdlc:adopt --sync-hosts` to create one). Plan 003, step 5:
+    an agent runs as a generic subagent whose prompt is the body of the source file; a skill is followed from its file."""
+    oc = host == "opencode"
+    log = "fallback: %s %s has no %s copy; running it from %s" % (e["kind"], e["ref"], host, e["path"])
+    if e["kind"] == "agent":
+        return {"tool": "task" if oc else "Agent", "subagent_type": GENERIC_AGENT.get(host, "general-purpose"), "fallback": True,
+                "prompt_file": e["path"], "log": log,
+                "note": "Read the file, drop its frontmatter, and pass the rest as the subagent's instructions before the brief. "
+                        "Record the log line in the run log."}
+    return {"tool": "read", "fallback": True, "follow_file": e["path"], "log": log,
+            "note": "Read the file and follow its instructions in the main session. Record the log line in the run log."}
 
 
 def config_refs(cfg):
@@ -318,7 +407,7 @@ def select(cfg, roster, step, files, text=None):
     host = host_of(cfg)
     trig = []
     for m in match_triggers(cfg, files, step):
-        e = resolve(m["agent"], roster)
+        e = resolve(m["agent"], roster, host)
         trig.append(dict(m, found=e is not None, invoke=invocation(e, host) if e else None))
     return {"step": state.resolve_step(step), "triggered": trig, "suggested": suggest(text, roster) if text else []}
 
@@ -337,7 +426,7 @@ def step_hooks(cfg, step, when, roster):
         if isinstance(raw, str) and raw.startswith("run:"):
             out.append({"raw": raw, "type": "run", "command": raw[4:].strip()})
             continue
-        e = resolve(raw, roster)
+        e = resolve(raw, roster, host)
         if e is None:
             out.append({"raw": raw, "type": "missing", "error": "not found in the roster"})
         else:
@@ -466,7 +555,7 @@ def main(argv=None):
             return 2 if any(h["type"] == "missing" for h in res) else 0
         if a.command == "resolve":
             host = host_of(cfg)
-            found = [(r, resolve(r, roster)) for r in a.ref]
+            found = [(r, resolve(r, roster, host)) for r in a.ref]
             emit({"refs": [dict(ref=r, found=e is not None, invoke=invocation(e, host) if e else None, path=e["path"] if e else None)
                            for r, e in found]})
             return 2 if any(e is None for _r, e in found) else 0

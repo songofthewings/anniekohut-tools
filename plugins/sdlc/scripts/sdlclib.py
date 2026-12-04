@@ -286,12 +286,39 @@ def validate(value, schema, path="$"):
             elif isinstance(schema.get("additionalProperties"), dict):
                 errs.extend(validate(v, schema["additionalProperties"], "%s.%s" % (path, k)))
     if isinstance(value, list):
+        if "maxItems" in schema and len(value) > schema["maxItems"]:
+            errs.append("%s: needs at most %d items" % (path, schema["maxItems"]))
+        if schema.get("uniqueItems") and len({json.dumps(v, sort_keys=True) for v in value}) != len(value):
+            errs.append("%s: items must be unique" % path)
         if "minItems" in schema and len(value) < schema["minItems"]:
             errs.append("%s: needs at least %d items" % (path, schema["minItems"]))
         if "items" in schema:
             for n, item in enumerate(value):
                 errs.extend(validate(item, schema["items"], "%s[%d]" % (path, n)))
     return errs
+
+
+# ------------------------------------------------------------------ hosts
+
+HOSTS = ("claude", "codex", "opencode")
+LEGACY_HOSTS = {"claude": ["claude"], "codex": ["codex"], "opencode": ["opencode"], "both": ["claude", "codex", "opencode"]}
+
+
+def hosts_of(cfg):
+    """The AI hosts the project uses, from `hosts`; the legacy `host` (incl. `both`) maps to a list. Default: claude."""
+    cfg = cfg if isinstance(cfg, dict) else {}
+    hosts = cfg.get("hosts")
+    if isinstance(hosts, list) and hosts:
+        return [h for h in hosts if h in HOSTS] or ["claude"]
+    return list(LEGACY_HOSTS.get(cfg.get("host"), ["claude"]))
+
+
+def active_host(cfg):
+    """The host this process runs under: SDLC_HOST (set by the opencode plugin) when it is one of the configured hosts,
+    else the first configured host."""
+    hosts = hosts_of(cfg)
+    env = os.environ.get("SDLC_HOST")
+    return env if env in hosts else hosts[0]
 
 
 # ------------------------------------------------------------------ config checks
@@ -327,6 +354,17 @@ def check_config(config, project_dir=None):
         add("warn", "schema", "config schema %d is older than %d: migration needed" % (ver, SCHEMA_VERSION))
     for msg in validate(config, load_schema()):
         add("error", "schema", msg)
+    hosts = hosts_of(config)
+    if config.get("source_host") and config["source_host"] not in hosts:
+        add("error", "source_host", "source_host '%s' is not one of hosts (%s)" % (config["source_host"], ", ".join(hosts)))
+    elif len(hosts) > 1 and not config.get("source_host"):
+        add("warn", "source_host", "several hosts are configured but source_host is not set: the project's agents and skills "
+            "cannot be kept in step across hosts (re-run /sdlc:init --section identity)")
+    if "host" in config and "hosts" in config:
+        add("error", "hosts", "both `host` (legacy) and `hosts` are set: remove `host`")
+    elif "host" in config:
+        add("warn", "host", "`host: %s` is deprecated: use `hosts: [%s]` (re-run /sdlc:init --section identity)"
+            % (config["host"], ", ".join(hosts_of(config))))
     if any(f["level"] == "error" for f in out):
         return out
 

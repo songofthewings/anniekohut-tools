@@ -1,0 +1,9 @@
+schema: 1
+hosts: [claude, codex, opencode]
+source_host: claude
+project: {name: multihost-fixture, languages: [python]}
+vcs: {base_branch: main}
+extensions:
+  roster: auto
+  triggers:
+    - { paths: ["db/**"], agent: "project:db-specialist", steps: [implement, review] }

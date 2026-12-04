@@ -3,4 +3,7 @@
 .idea
 .cortexkit/
 
+!plugins/sdlc/tests/fixtures/**/.sdlc/
+
 .prepublish-denylist
+

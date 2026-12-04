@@ -5,7 +5,12 @@
   "required": ["schema", "project"],
   "properties": {
     "schema": { "const": 1 },
-    "host": { "enum": ["claude", "codex", "opencode", "both"] },
+    "hosts": {
+      "type": "array", "minItems": 1, "maxItems": 3, "uniqueItems": true,
+      "items": { "enum": ["claude", "codex", "opencode"] }
+    },
+    "source_host": { "$comment": "Which host's agents and skills are the source of truth for the other hosts; one of hosts.", "enum": ["claude", "codex", "opencode"] },
+    "host": { "$comment": "Deprecated, read for compatibility: use hosts. `both` means claude, codex and opencode.", "enum": ["claude", "codex", "opencode", "both"] },
     "project": {
       "type": "object",
       "additionalProperties": false,
@@ -186,7 +191,7 @@
       }
     },
     "models_codex": {
-      "$comment": "Optional, used when host is codex or both. Free-form Codex model ids per role.",
+      "$comment": "Optional, used when hosts includes codex. Free-form Codex model ids per role.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -197,7 +202,7 @@
       }
     },
     "models_opencode": {
-      "$comment": "Optional, used when host is opencode. Provider-prefixed model ids per role (e.g. anthropic/claude-sonnet-4-6).",
+      "$comment": "Optional, used when hosts includes opencode. Provider-prefixed model ids per role (e.g. anthropic/claude-sonnet-4-6).",
       "type": "object",
       "additionalProperties": false,
       "properties": {

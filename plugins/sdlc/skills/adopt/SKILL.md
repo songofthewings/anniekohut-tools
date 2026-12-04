@@ -1,7 +1,7 @@
 ---
 name: adopt
-description: Bring a project that already has a long CLAUDE.md and its own agents onto the SDLC framework. Reads the instruction file(s) of the configured host (CLAUDE.md for Claude, AGENTS.md for Codex and opencode, both when host is both) and the project's agents, proposes what moves into .sdlc/config.yaml, what the framework already covers, which agents overlap the core agents and which specialists to attach with a trigger, and a slimmed version of each instruction file. Writes only a proposal under .sdlc/adopt/ until the user approves each change. Never deletes anything.
-argument-hint: "[--include-user]"
+description: Bring a project that already has a long CLAUDE.md and its own agents onto the SDLC framework. Reads the instruction file(s) of the configured hosts (CLAUDE.md for Claude, AGENTS.md for Codex and opencode) and the project's agents, proposes what moves into .sdlc/config.yaml, what the framework already covers, which agents overlap the core agents and which specialists to attach with a trigger, and a slimmed version of each instruction file. Writes only a proposal under .sdlc/adopt/ until the user approves each change. Never deletes anything.
+argument-hint: "[--include-user] [--sync-hosts]"
 allowed-tools: Bash(python3 -I *), Bash(diff *), Read, Write, Edit, AskUserQuestion
 ---
 
@@ -14,6 +14,7 @@ Rules:
 - Ask in small groups with `AskUserQuestion` (at most 4 questions per call; plain numbered text if the tool is not available). Recommended option first, marked "(Recommended)".
 - Config changes go through `init_config.py` (diff first, then write), never by editing `.sdlc/config.yaml` by hand.
 - `$ARGUMENTS` may contain `--include-user`: also analyse the agents in `~/.claude/agents`.
+- `$ARGUMENTS` may contain `--sync-hosts`: run only section 5 (other hosts) and skip the rest.
 
 ## 1. Propose
 
@@ -21,7 +22,7 @@ Rules:
 python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/adopt.py" propose --project "$PWD" --write [--include-user]
 ```
 
-If it exits 1 (no instruction file and no project agents), say there is nothing to adopt and point to `/sdlc:init`. The command writes `.sdlc/adopt/proposal.md` and, for each instruction file of the configured host, a slim version and a backup, and changes nothing else.
+If it exits 1 (no instruction file and no project agents), say there is nothing to adopt and point to `/sdlc:init`. The command writes `.sdlc/adopt/proposal.md` and, for each instruction file of the configured hosts, a slim version and a backup, and changes nothing else.
 
 Print a short markdown summary in the chat, then the absolute path of `proposal.md` on the last line:
 - **Instruction file(s)**: per file, line count now and after; a table of sections with what to do (keep, move to config area X, drop because the framework covers it) and why.
@@ -45,6 +46,10 @@ Ask only about what applies.
 2. Slim the instruction file(s): only after the explicit yes in step 2.4.
 3. Run `/sdlc:doctor` (`doctor.py --project "$PWD" --skip-tools`) and show the result; unresolved agent references appear as warnings.
 
-## 4. Close
+## 4. Other hosts
+
+Only when `cross_host.hosts` has more than one host. If `cross_host.problem` is set (no `source_host`), say so and point to `/sdlc:init --section identity`. Otherwise list what each host cannot see (`invisible`), the files that would be written (`files`) and the fields with no mapping (`unmapped`). Ask: **write the generated copies (Recommended)**, link skills instead of copying (`--symlink`), or leave it. On yes run `adopt.py propose --project "$PWD" --sync-hosts --apply [--symlink]` and list `written`. Hand-written files are never overwritten; generated ones carry `generated-by: sdlc-sync` and should be committed. With `--sync-hosts` in `$ARGUMENTS` start here, using `--sync-hosts` without `--apply` first to preview.
+
+## 5. Close
 
 List what changed, what was left alone, and what the user may do by hand: agents that overlap core agents, sections still in `CLAUDE.md`, the backup location. Remind the user to commit `.sdlc/config.yaml`, `CLAUDE.md` and (optionally) `.sdlc/adopt/`.

@@ -8,6 +8,8 @@ allowed-tools: Bash(python3 -I *), Bash(git log *), Read, Grep, Glob, mcp__atlas
 
 Run the checker and report the result. Do not change any files.
 
+With several hosts configured the script also reports project agents and skills a host cannot see, generated copies that are stale or hand-edited, and fields with no mapping (`hosts.*` rows, fix `/sdlc:adopt --sync-hosts`); a trigger or step hook on an agent a host cannot see is an error.
+
 Usage: `/sdlc:doctor` (setup and quick Claude-usage checks) or `/sdlc:doctor --deep` (adds the full analysis; slower, reads the code and the git history).
 
 1. Run (add `--deep --json` when the user passed `--deep`):

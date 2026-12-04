@@ -299,7 +299,7 @@ def check_environment(project, config):
         wants.append("Confluence")
     if wants:
         what = " and ".join(wants)
-        if (config.get("host") or "claude") == "opencode":
+        if sdlclib.hosts_of(config) == ["opencode"]:  # no Claude Code: check opencode.json instead of `claude mcp list`
             servers = opencode_mcp_servers(project)
             if servers is None:
                 add("warn", "atlassian mcp", "cannot check the Atlassian connector (no opencode.json found); %s needs it" % what,
@@ -336,23 +336,23 @@ def main(argv=None):
     args = ap.parse_args(argv)
     project = os.path.abspath(args.project)
     results = ([] if args.skip_tools else preflight())
-    host = "claude"
+    hosts = ["claude"]
     try:
-        host = sdlclib.load_file(os.path.join(project, ".sdlc", "config.yaml")).get("host", "claude")
+        hosts = sdlclib.hosts_of(sdlclib.load_file(os.path.join(project, ".sdlc", "config.yaml")))
     except (sdlclib.YamlError, OSError, AttributeError):
         pass
-    if host in ("codex", "both") and not args.skip_tools:
+    if "codex" in hosts and not args.skip_tools:
         if shutil.which("codex"):
             results.append({"level": "ok", "where": "codex", "message": run(["codex", "--version"])[1]
                             + " (Codex support is experimental)"})
         else:
-            results.append({"level": "warn", "where": "codex", "message": "host is %s but codex is not installed" % host,
+            results.append({"level": "warn", "where": "codex", "message": "hosts include codex but codex is not installed",
                             "fix": "npm install -g @openai/codex"})
-    if host == "opencode" and not args.skip_tools:
+    if "opencode" in hosts and not args.skip_tools:
         if shutil.which("opencode"):
             results.append({"level": "ok", "where": "opencode", "message": run(["opencode", "--version"])[1]})
         else:
-            results.append({"level": "warn", "where": "opencode", "message": "host is opencode but the opencode CLI is not installed",
+            results.append({"level": "warn", "where": "opencode", "message": "hosts include opencode but the opencode CLI is not installed",
                             "fix": "curl -fsSL https://opencode.ai/v2/install | bash"})
     results += check_project(project)
     if not args.skip_tools:
@@ -368,6 +368,9 @@ def main(argv=None):
         config = loaded if isinstance(loaded, dict) else None
     except (sdlclib.YamlError, OSError):
         pass
+    if config:
+        import hostsync
+        results += hostsync.doctor_findings(project, config, args.home)
     import audit
     audit_results, facts = audit.audit(project, args.home, config, args.deep)
     results += audit_results

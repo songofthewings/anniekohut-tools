@@ -50,9 +50,6 @@ REPLACES = [
     ("`/reload-plugins`", "restart opencode"),
     ("claude.md", "AGENTS.md"),
     ("CLAUDE.md", "AGENTS.md"),
-    ("(`claude`, `codex`, `both`)", "(`claude`, `codex`, `opencode`, `both`)"),
-    ("`host: claude`", "`host: opencode`"),
-    ("`host: codex | both`", "`host: codex | opencode | both`"),
     ("Claude", "opencode"),
 ]
 
@@ -64,15 +61,11 @@ OVERRIDES = {
         ("opencode plugin check (refresh the catalog)", "opencode plugin check (report plugin updates)"),
     ],
     "init": [
-        # after REPLACES ("Claude Code" -> "opencode", "`host: claude`" -> "`host: opencode`"); this host has no fixed model defaults
-        ("4. **Models** (`host: opencode` or `both` only): ask only if the user wants to change them; defaults are planner `opus`, "
-         "implementer `sonnet`, reviewer `sonnet`, verifier `opus` (`inherit` means the session model). These are opencode model tiers, "
-         "written to `models`. When the host is `codex` or `opencode`, do not offer them: those hosts have no fixed model defaults "
-         "— every role uses the session model unless the user sets `models_codex` (free-form ids per role) or `models_opencode` "
-         "(provider-prefixed ids per role); ask only whether they want to pin models, and put the answer in the matching block.",
-         "4. **Models**: there are no fixed model defaults — every role uses the session model unless the user sets `models_opencode` "
-         "(provider-prefixed ids per role). Ask only whether they want to pin models per role, and put the answer in `models_opencode`."),
-        ("the managed block in `AGENTS.md` (and `AGENTS.md` for Codex)", "the managed block in `AGENTS.md`"),
+        # after REPLACES ("Claude Code" -> "opencode"): the host question stays a three-way multi-select, and
+        # the Claude model tiers still apply when `claude` is ticked
+        ("1. **opencode**: `claude`. Instructions go to `AGENTS.md`.", "1. **Claude Code**: `claude`. Instructions go to `CLAUDE.md`."),
+        ("These are opencode model tiers, written to `models`.", "These are Claude Code model tiers, written to `models`."),
+        ("`AGENTS.md` and `AGENTS.md`", "`CLAUDE.md` and `AGENTS.md`"),
         ("the permissions allowlist snippet in step 11 is shown for opencode only",
          "the permissions allowlist snippet in step 11 is written for opencode"),
         ('{ "permissions": { "allow": ["Bash(<test command prefix>:*)"] } }',
@@ -83,7 +76,9 @@ OVERRIDES = {
 
 FORBIDDEN = ("CLAUDE_PLUGIN_ROOT", "AskUserQuestion", "allowed-tools:", "argument-hint:", "sdlc:", "CLAUDE.md", "mcp__atlassian")
 # Host-wording that survives the replacements; reported as a leftover for manual review.
-LEFTOVER = re.compile(r"\b(claude|Claude Code|AskUserQuestion)\b")
+# Claude Code stays named where the skill offers it as one of the hosts (init's host question and model tiers).
+INTENDED = ("**Claude Code**", "Claude Code model tiers")
+LEFTOVER = re.compile(r"(?<![`\"])\b(claude|Claude Code|AskUserQuestion)\b(?![`\"])")
 
 
 def split_frontmatter(text):
@@ -133,7 +128,11 @@ def source_skills():
 
 
 def leftover_lines(text):
-    return [l.strip() for l in text.split("\n") if LEFTOVER.search(l)]
+    def clean(line):
+        for ok in INTENDED:
+            line = line.replace(ok, "")
+        return line
+    return [l.strip() for l in text.split("\n") if LEFTOVER.search(clean(l))]
 
 
 def main(argv=None):
