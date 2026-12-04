@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Help: short by default
+- `/sdlc:help` now prints only Start here, a one-line-per-command table and a Help block that says how to get more. `/sdlc:help --verbose` prints the full reference as before; a section flag prints one section: `--commands`, `--flow`, `--gates`, `--steps`, `--update`, `--config`, `--extend`, `--recipes`, `--files`. `/sdlc:help <command>` still shows one command; bare `flow`, `gates` and `files` still work.
+
+### Help and README: how to update
+- `/sdlc:help` has an "Updating the plugin" section and a row in "Start here": manual update (`claude plugin update`, `/plugin`), turning on marketplace auto-update, `/reload-plugins`, and the rule for a run in progress (update any time, reload only when no run is in progress in that session). The root and plugin READMEs have an Update section; the plugin README's "update often" note points to it.
+
 ### Branch step before any code change
 - New step `sdlc:branch` (alias `branch`, between `plan` and `implement`, not skippable). It asks whether to create a new branch from the current one or stay, creates and switches to it, saves the baseline of unrelated uncommitted files and records the branch in state, all before any code, test or config file is touched. A resumed run checks that the recorded branch is the checked-out one and stops on a mismatch. `implement` no longer asks about the branch: it checks the recorded branch before its first edit and runs `branch` itself when none is recorded (a run started at `implement`, or a run created before this step existed, which has the step recorded as skipped). Positions after `plan` shift by one; use aliases.
 

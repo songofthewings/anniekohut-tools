@@ -17,6 +17,21 @@ claude plugin install sdlc@anniekohut-tools --scope user
 >
 > **Codex:** setup is in progress. The config has a `host: claude | codex | both` setting, but Codex support is experimental and not yet tested end to end. Claude Code is the supported host today.
 
+## Update
+
+Plugins from a third-party marketplace such as this one do not update on their own unless you turn auto-update on. Users only get a new version when the plugin's `version` in `plugin.json` changes.
+
+```
+claude plugin marketplace update              # refresh the catalog
+claude plugin update sdlc@anniekohut-tools    # update the plugin
+```
+
+Or, inside Claude Code, run `/plugin` and use the Installed or Marketplaces tab. Then run `/reload-plugins` (or restart Claude Code) and `/sdlc:doctor`; the changelog says whether a config section must be redone.
+
+To update automatically: `/plugin`, Marketplaces tab, select `anniekohut-tools`, choose **Turn on auto-update**. For a marketplace added straight from GitHub, also use Check for updates or turn on Sync automatically in the plugin settings. A background update never interrupts a running session: when it has downloaded, Claude asks you to run `/reload-plugins`, otherwise it loads at the next start.
+
+**A run in progress:** updating is fine at any time, but do not reload (and do not accept the reload prompt) in the session where a run is going on. Finish the run, or stop it at a gate, then reload or restart. A newer version converts the state of older runs when it opens them, and an older plugin cannot read them afterwards.
+
 ## Quick start
 
 In the project you want to work on:
@@ -55,13 +70,15 @@ To try it from a local checkout without installing: `claude --plugin-dir <path_t
 ## Help
 
 ```
-/sdlc:help                     # every command, its options and an example
-/sdlc:help run                 # one command (also: review, deploy, flow, gates, files)
+/sdlc:help                     # short list: start here, one line per command
+/sdlc:help --verbose           # the full reference
+/sdlc:help run                 # one command (also: review, deploy)
+/sdlc:help --update            # one section (--commands --flow --gates --steps --update --config --extend --recipes --files)
 ```
 
 More: [`plugins/sdlc/README.md`](plugins/sdlc/README.md) describes the plugin, and each skill's `SKILL.md` has the details of its step.
 
-## Maintaining
+## Contributing
 
 After cloning, run `scripts/install-hooks.sh` once. It enables `.githooks/pre-commit`, which reminds you to bump a plugin's `version` in `plugin.json` when you commit changes users receive (skills, agents, hooks, scripts, presets, schema, templates, style guides). Users only get an update when that number changes. At the prompt you can bump patch or minor, commit anyway, or abort; `SKIP_VERSION_CHECK=1 git commit ...` skips it once. A bump is always staged so it is part of the same commit; a version you changed by hand but did not stage is staged for you. Without a terminal (for example a commit made by Claude) it prints the reminder and does not block. For `git commit <paths>` it cannot stage anything, so it refuses (exit 1) when a bump is missing or not included; add the manifest to the paths or use `SKIP_VERSION_CHECK=1`.
 

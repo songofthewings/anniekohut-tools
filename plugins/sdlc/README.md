@@ -6,7 +6,7 @@ Install the plugin once; each project keeps only its config, templates and a sho
 
 **Status: beta (initial version).** Codex setup is in progress: `host: codex | both` exists in the config but is experimental, and Claude Code is the supported host today.
 
-**Work in progress: update often.** Fixes and new features land frequently. About once every few days, update the plugin and reload it: run `/reload-plugins` in your Claude Code session (or restart it) so the new skills, agents and hooks are picked up, then `/sdlc:doctor` to see whether the changelog asks you to redo a config section. See `CHANGELOG.md` for what changed.
+**Work in progress: update often.** Fixes and new features land frequently. About once every few days, update the plugin and reload it (see [Update](#update)), then run `/sdlc:doctor` to see whether the changelog asks you to redo a config section. See `CHANGELOG.md` for what changed.
 
 ## Install
 
@@ -17,6 +17,21 @@ claude plugin install sdlc@anniekohut-tools --scope user
 
 Or, from a marketplace added elsewhere: `/plugin install sdlc --marketplace songofthewings/anniekohut-tools`.
 
+## Update
+
+Plugins from a third-party marketplace such as this one do not update on their own unless you turn auto-update on. Users only get a new version when the plugin's `version` in `plugin.json` changes.
+
+```
+claude plugin marketplace update              # refresh the catalog
+claude plugin update sdlc@anniekohut-tools    # update the plugin
+```
+
+Or, inside Claude Code, run `/plugin` and use the Installed or Marketplaces tab. Then run `/reload-plugins` (or restart Claude Code) and `/sdlc:doctor`; the changelog says whether a config section must be redone.
+
+To update automatically: `/plugin`, Marketplaces tab, select `anniekohut-tools`, choose **Turn on auto-update**. For a marketplace added straight from GitHub, also use Check for updates or turn on Sync automatically in the plugin settings. A background update never interrupts a running session: when it has downloaded, Claude asks you to run `/reload-plugins`, otherwise it loads at the next start.
+
+**A run in progress:** updating is fine at any time, but do not reload (and do not accept the reload prompt) in the session where a run is going on. Finish the run, or stop it at a gate, then reload or restart. A newer version converts the state of older runs when it opens them, and an older plugin cannot read them afterwards.
+
 ## Quick start
 
 ```
@@ -25,7 +40,7 @@ Or, from a marketplace added elsewhere: `/plugin install sdlc --marketplace song
 /sdlc:run ABC-123               # or: /sdlc:run "add retry to the importer"
 /sdlc:run --resume              # continue an interrupted run
 /sdlc:adopt                     # already have a long CLAUDE.md and your own agents? start here
-/sdlc:help                      # all commands with examples (/sdlc:help review for one)
+/sdlc:help                      # short list (/sdlc:help --verbose for everything, /sdlc:help review for one command, /sdlc:help --update for one section)
 ```
 
 ## Available now

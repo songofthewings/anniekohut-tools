@@ -1,13 +1,30 @@
 ---
 name: help
-description: List every SDLC command with its options, a short example, the flow steps and gates, and where things are stored. Use when the user asks what the framework can do, how to run one step, how to resume, skip or stop a run, or types /sdlc:help. Optionally takes a topic (a command name such as run, review or deploy, or "flow", "gates", "files"). Read-only.
-argument-hint: "[command|flow|gates|files]"
+description: Short reference of the SDLC commands (start here, one line per command, how to get more). With --verbose the full reference (flow, gates, running some steps, updating, configuration, extensions, recipes, files); with a section flag such as --flow or --update just that section; with a command name the details of that command. Use when the user asks what the framework can do, how to run one step, how to resume, skip, stop or update, or types /sdlc:help. Read-only.
+argument-hint: "[command] [--verbose|--commands|--flow|--gates|--steps|--update|--config|--extend|--recipes|--files]"
 allowed-tools: Read
 ---
 
 # /sdlc:help
 
-Read-only. Print the reference below. With a topic in `$ARGUMENTS` (a command name without the slash, or `flow`, `gates`, `files`), print only that part. Keep the examples as written; do not invent options that are not listed here. If the user asks about something not covered, say so and point to the skill's own `SKILL.md`.
+Read-only. Print part of the reference below, chosen by `$ARGUMENTS`. Keep the examples as written; do not invent options that are not listed here. If the user asks about something not covered, say so and point to the skill's own `SKILL.md`.
+
+| `$ARGUMENTS` | Print |
+|---|---|
+| none | The short output: `## Start here`, `## Commands` (the compact table) and `## Help`. Nothing else. |
+| `--verbose` | The full reference: every section below in file order, with `## Commands in full` in place of `## Commands`, and without `## Help`. |
+| `--commands` | `## Commands in full` |
+| `--flow` (or `flow`) | `## Flow` |
+| `--gates` (or `gates`) | `## Gates` |
+| `--steps` | `## Running only some steps` |
+| `--update` | `## Updating the plugin` |
+| `--config` | `## Changing the configuration later` |
+| `--extend` | `## Your own agents, step hooks and guards` |
+| `--recipes` | `## Common recipes` |
+| `--files` (or `files`) | `## Files` |
+| a command name such as `review` | The row of that command from `## Commands in full`, with its example |
+
+Print the chosen text as it is written here (tables stay tables). After a section or a command, add one line: "More: `/sdlc:help`, `/sdlc:help --verbose`."
 
 ## Start here
 
@@ -20,8 +37,44 @@ Read-only. Print the reference below. With a topic in `$ARGUMENTS` (a command na
 | Do a whole piece of work, ticket to done report | `/sdlc:run ABC-123` |
 | See where a run stands | `/sdlc:status` |
 | Continue an interrupted run | `/sdlc:run --resume` |
+| Read the full reference | `/sdlc:help --verbose` |
+| Update the plugin | `claude plugin update sdlc@anniekohut-tools`, then `/reload-plugins` (see "Updating the plugin") |
 
 ## Commands
+
+| Command | What it does |
+|---|---|
+| `/sdlc:init` | Set up a project once: interview, writes `.sdlc/config.yaml` |
+| `/sdlc:doctor` | Check tools and config; `--deep` audits how the project uses Claude |
+| `/sdlc:adopt` | Move a long CLAUDE.md and your own agents onto the framework |
+| `/sdlc:run` | The whole flow, ticket or text to done report; `--resume` continues |
+| `/sdlc:status` | Where a run stands and what comes next |
+| `/sdlc:analyze` | Step: requirements from the ticket or request |
+| `/sdlc:challenge` | Step: you decide what the requirements leave open |
+| `/sdlc:research` | Step: docs, tickets and code into `research.md` |
+| `/sdlc:assess` | Step: size S, M, L or XL |
+| `/sdlc:plan` | Step: pick an implementation option, write `plan.md` (gate G1) |
+| `/sdlc:branch` | Step: new branch or stay, before any code changes |
+| `/sdlc:implement` | Step: code and unit tests, delegated by size |
+| `/sdlc:verify` | Step: build, test, lint with up to 3 fix attempts |
+| `/sdlc:review` | Step: four review lenses and a check of each finding (gate G2) |
+| `/sdlc:commit` | Step: exact files and message (gate G3); never pushes |
+| `/sdlc:deploy` | Steps: deploy decision (G4), then trigger and watch |
+| `/sdlc:pr` | Step: draft and open the pull request (gate G5) |
+| `/sdlc:autotest-guide` | Step: guide for the autotest developer (gate G6) |
+| `/sdlc:report` | Step: `report.md` with open items |
+| `/sdlc:help` | This list; `--verbose` for everything |
+
+Step commands take a run folder; `/sdlc:run` calls them for you.
+
+## Help
+
+- `/sdlc:help <command>`: details and an example of one command, for example `/sdlc:help review`.
+- `/sdlc:help --verbose`: the full reference.
+- One section only: `--commands` (every command with options and examples), `--flow` (the 15 steps), `--gates`, `--steps` (run only some steps), `--update` (update the plugin), `--config` (change the configuration later), `--extend` (your own agents, hooks and guards), `--recipes`, `--files`.
+- Each skill's own `SKILL.md` has the details of its step.
+
+## Commands in full
 
 | Command | What it does | Options | Example |
 |---|---|---|---|
@@ -44,7 +97,7 @@ Read-only. Print the reference below. With a topic in `$ARGUMENTS` (a command na
 | `/sdlc:pr` | Step `pr`. Drafts the pull request for gate G5, then pushes, opens it and posts the AI review comment if you chose one. If the branch already has an open PR it offers to update that PR (new commits, refreshed description) or to open a stacked PR from a new branch. Never merges. | `<run-folder>`; `--execute` after G5 | `/sdlc:pr docs/plans/ABC-123-retry --execute` |
 | `/sdlc:autotest-guide` | Step `autotest-guide`. Guide for the autotest developer from the change and the existing autotests (read-only). | `<run-folder>` | `/sdlc:autotest-guide docs/plans/ABC-123-retry` |
 | `/sdlc:report` | Step `report`. `report.md` with steps, gates, commits, links and open items. | `<run-folder>` | `/sdlc:report docs/plans/ABC-123-retry` |
-| `/sdlc:help` | This list. | `[command\|flow\|gates\|files]` | `/sdlc:help review` |
+| `/sdlc:help` | Short reference; more on request. | `[command]`; `--verbose` everything; `--commands --flow --gates --steps --update --config --extend --recipes --files` one section | `/sdlc:help --update` |
 
 Step commands take a run folder. Normally `/sdlc:run` calls them for you; call one directly to redo or run a single step.
 
@@ -95,6 +148,21 @@ What a range needs:
 - **Steps that read earlier files** (the PR body from `requirements.md` and `plan.md`, the report from `state.json`) fall back to the commits and the diff when those files do not exist, so the text is thinner. Run the earlier steps if you want a full PR description.
 - A step that cannot be skipped (`analyze`, `assess`, `plan`, `implement`, `verify`, `commit`, `report`) cannot go in `--skip`.
 
+## Updating the plugin
+
+A third-party marketplace like `anniekohut-tools` does not auto-update by default. A new version reaches you only when the plugin's `version` changes.
+
+| I want to | Do |
+|---|---|
+| Update by hand, in a terminal | `claude plugin marketplace update` (refresh the catalog), then `claude plugin update sdlc@anniekohut-tools` |
+| Update by hand, inside Claude Code | `/plugin`, then the Installed or Marketplaces tab |
+| Apply the update in the open session | `/reload-plugins` (or restart Claude Code), then `/sdlc:doctor` |
+| Update automatically | `/plugin`, Marketplaces tab, select the marketplace, choose **Turn on auto-update**. A marketplace added straight from GitHub also needs Check for updates, or Sync automatically in the plugin settings |
+
+A background update never interrupts a running session. When it has downloaded, Claude asks you to run `/reload-plugins`; otherwise it loads at the next start.
+
+**A run in progress:** updating is fine at any time, but do not reload in the session where a run is going on, and do not accept the reload prompt there. Reloading swaps the skills and scripts under the run, and a newer version converts the state of older runs (`state_version`), which an older plugin can no longer read. Finish the run, or stop it at a gate, then reload or restart. After the reload see "After a plugin update" below.
+
 ## Changing the configuration later
 
 `/sdlc:init` is not only for the first run. Run it again when the project changed, or when a plugin update added settings. With `--section` it asks only that part's questions, shows a diff, and leaves every other key in `.sdlc/config.yaml` as it was. Without `--section` on an existing config it asks whether to redo one section (preferred), start over with `--force` (rewrites the whole config after showing the diff), or cancel.
@@ -113,7 +181,7 @@ What a range needs:
 | Gate mode, guard hooks, models | `/sdlc:init --section autonomy` | gate mode, gate guard, docs write guard, models |
 | Start over | `/sdlc:init --force` | everything, with a diff first |
 
-After a plugin update:
+After a plugin update (and `/reload-plugins`):
 1. `/sdlc:doctor` shows what the new version expects: unknown or missing settings, an older config schema, tools that are now needed.
 2. Run `/sdlc:init --section <name>` for each part the update added questions to (the changelog in `plugins/sdlc/CHANGELOG.md` says which). A setting you never answered falls back to its default until you do, for example the plans folder is tracked in git unless `docs.local.plans_in_git` says otherwise.
 3. Run `/sdlc:doctor` again.
