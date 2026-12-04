@@ -8,6 +8,7 @@ A Claude Code plugin marketplace.
 
 ## Install
 
+**Claude:**
 ```
 claude plugin marketplace add songofthewings/anniekohut-tools --scope user
 claude plugin install sdlc@anniekohut-tools --scope user
@@ -15,9 +16,9 @@ claude plugin install sdlc@anniekohut-tools --scope user
 
 > **Status: beta.** An initial version of `sdlc` is available: the full flow from requirements to a done report runs on Claude Code. Expect rough edges and changes between versions; please report what breaks.
 >
-> **Codex:** works partially. The flow runs with `hosts: [codex]` (or any list that includes it), but the project's own agents are not discovered yet, so triggers and step hooks that reference them do not fire. Claude Code is the supported host today.
+> **Codex:** works. Install: `codex plugin marketplace add songofthewings/anniekohut-tools`, then `codex plugin add sdlc@anniekohut-tools`; commands are written `$sdlc:run`. The project's own agents and skills are discovered and synced across hosts.
 >
-> **OpenCode:** implemented and experimental — `opencode plugin add 'github:songofthewings/anniekohut-tools#main::path:plugins/sdlc'`, then `/sdlc-init` and `/sdlc-run` (commands use a dash: `/sdlc-run`, not `/sdlc:run`).
+> **OpenCode:** works (the guards are not verified in a live session yet). `opencode plugin add 'github:songofthewings/anniekohut-tools#main::path:plugins/sdlc'`, then `/sdlc-init` and `/sdlc-run` (commands use a dash; `/sdlc:run` is found too).
 
 ## Update
 

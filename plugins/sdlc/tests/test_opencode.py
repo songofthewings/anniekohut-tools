@@ -80,6 +80,8 @@ class PortTests(unittest.TestCase):
         for name in os.listdir(os.path.join(ROOT, ".opencode-plugin", "skills")):
             with open(os.path.join(ROOT, ".opencode-plugin", "skills", name, "SKILL.md"), encoding="utf-8") as fh:
                 text = fh.read()
+            if name == "sdlc-help":  # the host-names section says on purpose that /sdlc:<name> is found too
+                text = text.replace("the `/sdlc:<name>` form is found too", "")
             for forbidden in ("${CLAUDE_PLUGIN_ROOT}", "AskUserQuestion", "allowed-tools:", "argument-hint:", "sdlc:"):
                 self.assertNotIn(forbidden, text, "%s still contains %s" % (name, forbidden))
             self.assertEqual(text.split("\n")[1], "name: %s" % name, "%s: name must match the folder" % name)

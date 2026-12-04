@@ -1,6 +1,6 @@
 {
   "name": "sdlc",
-  "version": "0.0.9",
+  "version": "0.1.0",
   "description": "Gated, resumable SDLC flow (requirements to done report) with per-project configuration",
   "author": {
     "name": "Anna Kohut",

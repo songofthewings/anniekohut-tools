@@ -106,12 +106,20 @@ def port_frontmatter(fm_lines, name):
     return out
 
 
+HOST_NAMES_RE = re.compile(r"<!-- host-names -->.*?<!-- /host-names -->\n?", re.S)
+OPENCODE_HOST_NAMES = """## Command names by host
+
+This is opencode. Commands are written `/sdlc-<name>`, for example `/sdlc-run ABC-123 --to plan`; the `/sdlc:<name>` form is found too. Skills are called with the `skill` tool and subagents with the `task` tool. Instructions live in `AGENTS.md`. Update with `opencode plugin update`, then restart opencode.
+"""
+
+
 def port_body(body, name):
-    text = body
+    text = HOST_NAMES_RE.sub(lambda _m: "\x00HOSTNAMES\x00\n", body)
     for old, new in REPLACES:
         text = text.replace(old, new)
     for old, new in OVERRIDES.get(name, []):
         text = text.replace(old, new)
+    text = text.replace("\x00HOSTNAMES\x00", OPENCODE_HOST_NAMES.rstrip("\n"))  # after the replacements: it names /sdlc:<name> on purpose
     return PORT_NOTE + text.strip() + "\n"
 
 

@@ -37,7 +37,7 @@ GIT_OPTS_WITH_ARG = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--e
 GH_OPTS_WITH_ARG = {"-R", "--repo"}
 CONFLUENCE_WRITE = re.compile(r"(create|update|edit|delete|add|move|publish|archive|restore|label).*(confluence|page|content)|"
                               r"(confluence|page|content).*(create|update|edit|delete|add|move|publish|archive|restore|label)", re.I)
-ID_KEYS = {"spacekey", "space_key", "pageid", "page_id", "contentid", "content_id", "id", "parentid", "parent_id", "parentpageid", "ancestorid"}
+ID_KEYS = {"spacekey", "space_key", "pageid", "page_id", "contentid", "content_id", "id", "parentid", "parent_id", "parentpageid", "parentcontentid", "ancestorid"}
 
 
 class Block(Exception):
@@ -334,6 +334,28 @@ def tool_paths(tool_input):
     return [tool_input[k] for k in ("file_path", "notebook_path", "path") if isinstance(tool_input.get(k), str)]
 
 
+PATCH_FILE = re.compile(r"^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+?)\s*$", re.M)
+PATCH_TOOLS = ("apply_patch", "ApplyPatch")
+
+
+def patch_paths(tool_input):
+    """Every path an `apply_patch` payload touches, including both ends of a move. The payload is a string or a dict or
+    list holding one (the key differs between Codex versions), so every string inside is scanned."""
+    found = []
+
+    def walk(o):
+        if isinstance(o, str):
+            found.extend(PATCH_FILE.findall(o))
+        elif isinstance(o, dict):
+            for v in o.values():
+                walk(v)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v)
+    walk(tool_input)
+    return found
+
+
 def collect_ids(obj, out, key=None):
     if isinstance(obj, dict):
         for k, v in obj.items():
@@ -373,7 +395,7 @@ def check_confluence(event, cfg, run):
                 raise Block("docs guard: Confluence space %s is not the configured space %s" % (v, conf["space"]))
     name = (event.get("tool_name") or "").lower() + " " + str(ti.get("name", "")).lower()
     creating = "create" in name
-    target = ids.get("parentid", set()) | ids.get("parent_id", set()) | ids.get("parentpageid", set()) if creating else \
+    target = ids.get("parentid", set()) | ids.get("parent_id", set()) | ids.get("parentpageid", set()) | ids.get("parentcontentid", set()) if creating else \
         ids.get("pageid", set()) | ids.get("page_id", set()) | ids.get("contentid", set()) | ids.get("content_id", set()) | ids.get("id", set())
     if not target or not target <= allowed:
         what = "a parent page" if creating else "a page"
@@ -391,6 +413,8 @@ def check_docs(event, now=None):
         return
     ti = event.get("tool_input") or {}
     paths = tool_paths(ti) if event.get("tool_name") in ("Write", "Edit", "MultiEdit", "NotebookEdit") else []
+    if event.get("tool_name") in PATCH_TOOLS:
+        paths = patch_paths(event.get("tool_input"))
     confluence = is_confluence_write(event)
     if not paths and not confluence:
         return

@@ -60,6 +60,20 @@ class HelpTests(unittest.TestCase):
         self.assertTrue(self.help.startswith("---\nname: help\n"))
         self.assertIn("allowed-tools: Read", self.help)
 
+    def test_command_names_by_host(self):
+        self.assertIn("## Command names by host", self.help)
+        self.assertIn("`$sdlc:<name>`", self.help)
+        self.assertIn("`/sdlc-<name>`", self.help)
+        self.assertIn("`/sdlc:<name>`", self.help)
+
+    def test_opencode_port_uses_dash_names_and_mentions_colon_form(self):
+        with open(os.path.join(os.path.dirname(SKILLS), ".opencode-plugin", "skills", "sdlc-help", "SKILL.md"), encoding="utf-8") as fh:
+            port = fh.read()
+        self.assertIn("`/sdlc-run ABC-123`", port)
+        self.assertIn("the `/sdlc:<name>` form is found too", port)
+        self.assertNotIn("$sdlc:", port)
+        self.assertNotIn("| Codex |", port)
+
 
 if __name__ == "__main__":
     unittest.main()

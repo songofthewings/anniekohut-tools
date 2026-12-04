@@ -15,6 +15,12 @@
 - `/sdlc:adopt --sync-hosts [--apply]` previews and writes the copies; the full proposal has an "Other hosts" section. `/sdlc:doctor` warns about assets a host cannot see, stale or hand-edited copies and unmapped fields, and errors when a trigger or step hook names an agent a configured host cannot see.
 - When no copy exists for the running host, `invoke.fallback` tells `run`, `implement` and `review` to spawn a generic subagent with the source file's body and to log it. Tests: `test_hostvisibility.py`, `test_hostsync.py`, `test_hostsync_cli.py`, `test_multihost_smoke.py`.
 
+### Codex (tested on codex-cli 0.173.0)
+- Checked in a live session: the skills appear and take arguments, bundled scripts are found when the working directory is another repository, a free-text run reaches gate G1, and the run resumes from a fresh session. Not tested yet: resuming a Claude run in Codex, the guard hooks, the shipping paths.
+
+### Codex guards (partial)
+- The docs write guard reads Codex's `apply_patch` payload (`*** Add/Update/Delete File:` and `*** Move to:`, so both ends of a move are checked) and `hooks/hooks.json` matches `apply_patch`. The Confluence guard accepts the create tool's nested `parent.parentContentId`. Whether Codex runs the hooks and honours a refusal is not verified yet (plan 001, step 4).
+
 ### opencode host (experimental)
 - The plugin now runs in opencode as a third host: `opencode plugin add 'github:songofthewings/anniekohut-tools#main::path:plugins/sdlc'`, or `"./plugins/sdlc"` under `plugins` in `opencode.json` from a local checkout. A TypeScript plugin part (`.opencode-plugin/`, the opencode counterpart of `.claude-plugin/`; `package.json` at the plugin root is its entry point manifest) registers the subagents (`sdlc-implementer`, `sdlc-reviewer`, ...), the commands (`/sdlc-run`, `/sdlc-init`, `/sdlc-status`, `/sdlc-help`, `/sdlc-doctor`, `/sdlc-adopt`) and the ported step skills, injects `SDLC_PLUGIN_ROOT` into every Bash command, and runs both guard hooks on tool calls (V1 and V2 plugin APIs from one entrypoint).
 - New `host: opencode` in the config (schema-validated) with `models_opencode` (provider-prefixed model ids per role, alongside `models_codex`). The managed block goes to `AGENTS.md` with opencode command names; `/sdlc:init` in opencode offers the host and an `opencode.json` permission snippet instead of the `.claude/settings.json` one.
@@ -23,6 +29,9 @@
 - `.claude-plugin/plugin.json` and `package.json` now carry the same version and change together; `validate-all.sh` fails when they differ.
 - `roster.py` also discovers `.opencode/agent(s)`, `.opencode/skill(s)`, `~/.config/opencode` and opencode plugin packages, and for `host: opencode` emits `task`/`skill` invocations with `sdlc-` names. `adopt.py` analyses the instruction file(s) of the configured host (`AGENTS.md` for opencode, both `CLAUDE.md` and `AGENTS.md` for `host: both`) and writes a slim version plus backup of each; `doctor.py` checks the opencode CLI and reads MCP servers from `opencode.json`; `audit.py` audits `AGENTS.md` for the opencode host.
 - The ported skills are generated from the Claude skills by `scripts/port_opencode.py` (`--check` verifies they are current; `validate-all.sh` runs it). Tests: `tests/test_opencode.py`. Blocking of guarded tool calls, MCP tool naming and `models_opencode` application to subagents still need verification in a live opencode session; see `docs/sdlc/plans/002-opencode-support.md`.
+
+### Help shows the running host's command names
+- `/sdlc:help` has a "Command names by host" section and prints every command, example and update step with the names of the host the session runs under: `/sdlc:run` in Claude Code, `$sdlc:run` in Codex, `/sdlc-run` in opencode (which also finds `/sdlc:run`). The opencode port gets its own version of the section.
 
 ### Help: short by default
 - `/sdlc:help` now prints only Start here, a one-line-per-command table and a Help block that says how to get more. `/sdlc:help --verbose` prints the full reference as before; a section flag prints one section: `--commands`, `--flow`, `--gates`, `--steps`, `--update`, `--config`, `--extend`, `--recipes`, `--files`. `/sdlc:help <command>` still shows one command; bare `flow`, `gates` and `files` still work.

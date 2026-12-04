@@ -324,6 +324,30 @@ class GuardTests(unittest.TestCase):
             self.assertIn("outside docs.write", self.blocked(write(bad), "docs"), bad)
         self.assertIn("outside docs.write", self.blocked(write("NOTES.md", "NotebookEdit"), "docs"))
 
+    def test_docs_guard_reads_codex_apply_patch(self):
+        d = project()
+        make_run(d)
+
+        def patch(body, key="command"):
+            return {"tool_name": "apply_patch", "cwd": d, "tool_input": {key: "*** Begin Patch\n" + body + "*** End Patch\n"}}
+        self.assertIsNone(self.blocked(patch("*** Update File: src/App.java\n@@\n-a\n+b\n"), "docs"))
+        self.assertIsNone(self.blocked(patch("*** Add File: docs/guide.md\n+x\n"), "docs"))
+        self.assertIn("README.md", self.blocked(patch("*** Update File: README.md\n@@\n-a\n+b\n"), "docs"))
+        self.assertIn("notes/a.md", self.blocked(patch("*** Add File: notes/a.md\n+x\n", "input"), "docs"))
+        self.assertIn("README.md", self.blocked(patch("*** Delete File: README.md\n"), "docs"))
+        # a move is judged by both ends: from an allowed place to a forbidden one is blocked, and the reverse
+        self.assertIn("notes/b.md", self.blocked(patch("*** Update File: docs/a.md\n*** Move to: notes/b.md\n@@\n-a\n+b\n"), "docs"))
+        self.assertIn("notes/a.md", self.blocked(patch("*** Update File: notes/a.md\n*** Move to: docs/b.md\n@@\n-a\n+b\n"), "docs"))
+        self.assertIsNone(self.blocked({"tool_name": "apply_patch", "cwd": d, "tool_input": {"command": ["apply_patch", "not a patch"]}}, "docs"))
+
+    def test_confluence_nested_parent_content_id(self):
+        d = project()
+        make_run(d)
+        ev = lambda parent: {"tool_name": "mcp__atlassian__createConfluenceContent", "cwd": d,
+                             "tool_input": {"title": "t", "parent": {"parentContentId": parent}}}
+        self.assertIsNone(self.blocked(ev("100"), "docs"))
+        self.assertIn("parent page", self.blocked(ev("555"), "docs"))
+
     def test_docs_guard_off_or_no_run(self):
         d = project(docs_guard=False)
         make_run(d)
@@ -361,6 +385,7 @@ class GuardTests(unittest.TestCase):
         with open(os.path.join(ROOT, "hooks", "hooks.json"), encoding="utf-8") as fh:
             hooks = json.load(fh)["hooks"]["PreToolUse"]
         self.assertEqual(hooks[0]["matcher"], "Bash")
+        self.assertIn("apply_patch", hooks[1]["matcher"])
         cmds = [h["command"] for entry in hooks for h in entry["hooks"]]
         self.assertTrue(all("${CLAUDE_PLUGIN_ROOT}/scripts/guard.py" in c and "python3 -I" in c for c in cmds))
         self.assertEqual([c.split()[-1] for c in cmds], ["gate", "docs"])

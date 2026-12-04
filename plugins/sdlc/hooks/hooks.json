@@ -8,7 +8,7 @@
         ]
       },
       {
-        "matcher": "Write|Edit|MultiEdit|NotebookEdit|mcp__.*",
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit|apply_patch|mcp__.*",
         "hooks": [
           { "type": "command", "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/scripts/guard.py\" docs", "timeout": 10 }
         ]

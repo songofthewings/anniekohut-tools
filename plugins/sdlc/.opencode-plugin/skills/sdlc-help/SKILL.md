@@ -11,9 +11,9 @@ Read-only. Print part of the reference below, chosen by `$ARGUMENTS`. Keep the e
 
 | `$ARGUMENTS` | Print |
 |---|---|
-| none | The short output: `## Start here`, `## Commands` (the compact table) and `## Help`. Nothing else. |
+| none | The short output: `## Start here`, `## Commands` (the compact table) and `## Help`. Nothing else. Use this host's command names. |
 | `--verbose` | The full reference: every section below in file order, with `## Commands in full` in place of `## Commands`, and without `## Help`. |
-| `--commands` | `## Commands in full` |
+| `--commands` | `## Commands in full`, then `## Command names by host` |
 | `--flow` (or `flow`) | `## Flow` |
 | `--gates` (or `gates`) | `## Gates` |
 | `--steps` | `## Running only some steps` |
@@ -24,7 +24,7 @@ Read-only. Print part of the reference below, chosen by `$ARGUMENTS`. Keep the e
 | `--files` (or `files`) | `## Files` |
 | a command name such as `review` | The row of that command from `## Commands in full`, with its example |
 
-Print the chosen text as it is written here (tables stay tables). After a section or a command, add one line: "More: `/sdlc-help`, `/sdlc-help --verbose`."
+Print the chosen text as it is written here (tables stay tables), with the command names, update steps and instruction file of the host this session runs under, as `## Command names by host` says. After a section or a command, add one line: "More: `/sdlc-help`, `/sdlc-help --verbose`."
 
 ## Start here
 
@@ -100,6 +100,10 @@ Step commands take a run folder; `/sdlc-run` calls them for you.
 | `/sdlc-help` | Short reference; more on request. | `[command]`; `--verbose` everything; `--commands --flow --gates --steps --update --config --extend --recipes --files` one section | `/sdlc-help --update` |
 
 Step commands take a run folder. Normally `/sdlc-run` calls them for you; call one directly to redo or run a single step.
+
+## Command names by host
+
+This is opencode. Commands are written `/sdlc-<name>`, for example `/sdlc-run ABC-123 --to plan`; the `/sdlc:<name>` form is found too. Skills are called with the `skill` tool and subagents with the `task` tool. Instructions live in `AGENTS.md`. Update with `opencode plugin update`, then restart opencode.
 
 ## Flow
 
