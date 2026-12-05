@@ -22,18 +22,20 @@ claude plugin install sdlc@anniekohut-tools --scope user
 
 ## Update
 
-Plugins from a third-party marketplace such as this one do not update on their own unless you turn auto-update on. Users only get a new version when the plugin's `version` in `plugin.json` changes.
+Plugins from a third-party marketplace such as this one do not update on their own unless you turn auto-update on (Claude Code only). Users only get a new version when the plugin's `version` in `plugin.json` changes.
 
-```
-claude plugin marketplace update              # refresh the catalog
-claude plugin update sdlc@anniekohut-tools    # update the plugin
-```
+| Host | Update | Then |
+|---|---|---|
+| Claude Code | `claude plugin marketplace update`, then `claude plugin update sdlc@anniekohut-tools` (or `/plugin`, Installed or Marketplaces tab) | `/reload-plugins` or restart, then `/sdlc:doctor` |
+| Codex | `codex plugin marketplace upgrade anniekohut-tools` (from a local checkout: `git pull` first) | Start a fresh Codex session, then `$sdlc:doctor` |
+| opencode 2.x | `opencode plugin update` (`opencode plugin check` reports new versions; a `#main` target updates itself) | Restart opencode, then `/sdlc-doctor` |
+| opencode 1.19 | `git -C ~/anniekohut-tools pull` in the checkout the `plugin` key points to | Restart opencode, then `/sdlc-doctor` |
 
-Or, inside Claude Code, run `/plugin` and use the Installed or Marketplaces tab. Then run `/reload-plugins` (or restart Claude Code) and `/sdlc:doctor`; the changelog says whether a config section must be redone.
+The changelog says whether a config section must be redone after the update.
 
-To update automatically: `/plugin`, Marketplaces tab, select `anniekohut-tools`, choose **Turn on auto-update**. For a marketplace added straight from GitHub, also use Check for updates or turn on Sync automatically in the plugin settings. A background update never interrupts a running session: when it has downloaded, Claude asks you to run `/reload-plugins`, otherwise it loads at the next start.
+To update automatically on Claude Code: `/plugin`, Marketplaces tab, select `anniekohut-tools`, choose **Turn on auto-update**. For a marketplace added straight from GitHub, also use Check for updates or turn on Sync automatically in the plugin settings. A background update never interrupts a running session: when it has downloaded, Claude asks you to run `/reload-plugins`, otherwise it loads at the next start.
 
-**A run in progress:** updating is fine at any time, but do not reload (and do not accept the reload prompt) in the session where a run is going on. Finish the run, or stop it at a gate, then reload or restart. A newer version converts the state of older runs when it opens them, and an older plugin cannot read them afterwards.
+**A run in progress:** updating is fine at any time, but do not reload or restart (and do not accept the reload prompt) in the session where a run is going on. Finish the run, or stop it at a gate, then reload or restart. A newer version converts the state of older runs when it opens them, and an older plugin cannot read them afterwards.
 
 ## Quick start
 

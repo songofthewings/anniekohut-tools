@@ -1,6 +1,6 @@
 # SDLC plugin support for Codex
 
-Status: in progress. Done offline: the `AGENTS.md` block uses Codex names, project agents and skills are discovered and synced (plan 003), and in step 4 the docs guard reads `apply_patch` (both paths of a move) and the Confluence guard reads `parent.parentContentId`. Verified on codex-cli 0.173.0: the skills appear and take arguments, bundled scripts are found from another repository, a free-text run reaches G1, and it resumes from a fresh session. Not yet tested: Claude-to-Codex resume, whether the guard hooks run and are honoured, the `apply_patch` payload shape, and the commit, push, deploy and PR paths.
+Status: in progress. Done offline: the `AGENTS.md` block uses Codex names, project agents and skills are discovered and synced (plan 003), and in step 4 the docs guard reads `apply_patch` (both paths of a move) and the Confluence guard reads `parent.parentContentId`. Verified on codex-cli 0.173.0: the skills appear and take arguments, bundled scripts are found from another repository, a free-text run reaches G1, and it resumes from a fresh session. The commit, push, deploy and PR paths were tested too. Not yet tested: Claude-to-Codex resume, whether the guard hooks run and are honoured, and the `apply_patch` payload shape.
 
 Support the gated, resumable SDLC workflow in local Codex CLI and the ChatGPT desktop app. Keep one plugin at `plugins/sdlc/` with shared Python scripts, templates, config and run state. Keep Claude Code support and make runs resumable across the two hosts.
 

@@ -38,7 +38,7 @@ Print the chosen text as it is written here (tables stay tables), with the comma
 | See where a run stands | `/sdlc-status` |
 | Continue an interrupted run | `/sdlc-run --resume` |
 | Read the full reference | `/sdlc-help --verbose` |
-| Update the plugin | `opencode plugin update`, then restart opencode (see "Updating the plugin") |
+| Update the plugin | `opencode plugin update` (1.19: `git pull` the checkout), then restart opencode (see "Updating the plugin") |
 
 ## Commands
 
@@ -154,18 +154,18 @@ What a range needs:
 
 ## Updating the plugin
 
-A third-party marketplace like `anniekohut-tools` does not auto-update by default. A new version reaches you only when the plugin's `version` changes.
+A third-party marketplace like `anniekohut-tools` does not auto-update by default. A new version reaches you only when the plugin's `version` changes. Show the row of the host this session runs under (all rows when asked for the full reference).
 
 | I want to | Do |
 |---|---|
-| Update by hand, in a terminal | `opencode plugin check` (refresh the catalog), then `opencode plugin update` |
-| Update by hand, inside opencode | `/plugin`, then the Installed or Marketplaces tab |
-| Apply the update in the open session | restart opencode (or restart opencode), then `/sdlc-doctor` |
-| Update automatically | `/plugin`, Marketplaces tab, select the marketplace, choose **Turn on auto-update**. A marketplace added straight from GitHub also needs Check for updates, or Sync automatically in the plugin settings |
+| Update by hand (opencode 2.x) | `opencode plugin check` (report new versions), then `opencode plugin update`. A `#main` target updates itself |
+| Update by hand (opencode 1.19) | `git -C ~/anniekohut-tools pull` in the checkout the `plugin` key points to |
+| Apply the update | Restart opencode, then `/sdlc-doctor` |
+| Update automatically | Not available for a pinned version; run the command again |
 
-A background update never interrupts a running session. When it has downloaded, opencode asks you to run restart opencode; otherwise it loads at the next start.
+On opencode a background update never interrupts a running session. When it has downloaded, opencode asks you to run restart opencode; otherwise it loads at the next start.
 
-**A run in progress:** updating is fine at any time, but do not reload in the session where a run is going on, and do not accept the reload prompt there. Reloading swaps the skills and scripts under the run, and a newer version converts the state of older runs (`state_version`), which an older plugin can no longer read. Finish the run, or stop it at a gate, then reload or restart. After the reload see "After a plugin update" below.
+**A run in progress:** updating is fine at any time, but do not reload or restart in the session where a run is going on, and do not accept the reload prompt there. Reloading swaps the skills and scripts under the run, and a newer version converts the state of older runs (`state_version`), which an older plugin can no longer read. Finish the run, or stop it at a gate, then reload or restart. After the reload see "After a plugin update" below.
 
 ## Changing the configuration later
 
@@ -185,7 +185,7 @@ A background update never interrupts a running session. When it has downloaded, 
 | Gate mode, guard hooks, models | `/sdlc-init --section autonomy` | gate mode, gate guard, docs write guard, models |
 | Start over | `/sdlc-init --force` | everything, with a diff first |
 
-After a plugin update (and restart opencode):
+After a plugin update (and a restart of opencode):
 1. `/sdlc-doctor` shows what the new version expects: unknown or missing settings, an older config schema, tools that are now needed.
 2. Run `/sdlc-init --section <name>` for each part the update added questions to (the changelog in `plugins/sdlc/CHANGELOG.md` says which). A setting you never answered falls back to its default until you do, for example the plans folder is tracked in git unless `docs.local.plans_in_git` says otherwise.
 3. Run `/sdlc-doctor` again.

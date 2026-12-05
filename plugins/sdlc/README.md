@@ -4,7 +4,7 @@ A gated, resumable SDLC flow for Claude Code, from requirement to done report, c
 
 Install the plugin once; each project keeps only its config, templates and a short managed block in `CLAUDE.md`. Every irreversible or outward-facing action (commit, push, deploy, PR, ticket creation) goes through an explicit gate.
 
-**Status: beta (initial version).** Works in Claude Code, Codex and opencode: set `hosts` in the config to any of them (see [Install](#install) for each). Codex was tested on codex-cli 0.173.0 (skills with arguments, scripts found from another repository, a run to gate G1, resume from a fresh session); the Codex guard hooks and resuming a Claude run in Codex are not verified yet, and the opencode guards are not verified in a live session either. The project's own agents and skills are found for every configured host, and `/sdlc:adopt --sync-hosts` generates the missing native copies. `/sdlc:help` prints the command names of the host you run in (`/sdlc:run`, `$sdlc:run`, `/sdlc-run`).
+**Status: beta (initial version).** Works in Claude Code, Codex and opencode: set `hosts` in the config to any of them (see [Install](#install) for each). Codex was tested on codex-cli 0.173.0 (skills with arguments, scripts found from another repository, a run to gate G1, resume from a fresh session, the commit, push, deploy and PR paths); the Codex guard hooks and resuming a Claude run in Codex are not verified yet, and the opencode guards are not verified in a live session either. The project's own agents and skills are found for every configured host, and `/sdlc:adopt --sync-hosts` generates the missing native copies. `/sdlc:help` prints the command names of the host you run in (`/sdlc:run`, `$sdlc:run`, `/sdlc-run`).
 
 **Work in progress: update often.** Fixes and new features land frequently. About once every few days, update the plugin and reload it (see [Update](#update)), then run `/sdlc:doctor` to see whether the changelog asks you to redo a config section. See `CHANGELOG.md` for what changed.
 
@@ -26,7 +26,7 @@ codex plugin add sdlc@anniekohut-tools
 
 From a local checkout, run these from the root of the repository instead of the first line: `codex plugin marketplace add .`. Check the install with `codex plugin list --marketplace anniekohut-tools --json`, then open a fresh Codex session in your project. `codex plugin marketplace upgrade anniekohut-tools` refreshes a GitHub marketplace snapshot.
 
-In Codex pick a skill from the picker or mention it with `$`: `$sdlc:help` replaces `/sdlc:help`, and `$sdlc:run ABC-123 --to plan` takes the same arguments as the Claude command. Choose `codex` in `hosts` when `$sdlc:init` asks (instructions go to `AGENTS.md`). Tested on codex-cli 0.173.0: a run to gate G1 and resume from a fresh session; the guard hooks are not verified yet (see Status above). `SDLC_GUARD=off` switches the guards off.
+In Codex pick a skill from the picker or mention it with `$`: `$sdlc:help` replaces `/sdlc:help`, and `$sdlc:run ABC-123 --to plan` takes the same arguments as the Claude command. Choose `codex` in `hosts` when `$sdlc:init` asks (instructions go to `AGENTS.md`). Tested on codex-cli 0.173.0: a run to gate G1, resume from a fresh session, and the commit, push, deploy and PR paths; the guard hooks are not verified yet (see Status above). `SDLC_GUARD=off` switches the guards off.
 
 ### opencode
 
@@ -54,18 +54,20 @@ The commands are `/sdlc-run`, `/sdlc-init`, `/sdlc-status`, `/sdlc-help`, `/sdlc
 
 ## Update
 
-Plugins from a third-party marketplace such as this one do not update on their own unless you turn auto-update on. Users only get a new version when the plugin's `version` in `plugin.json` changes.
+Plugins from a third-party marketplace such as this one do not update on their own unless you turn auto-update on (Claude Code only). Users only get a new version when the plugin's `version` in `plugin.json` changes.
 
-```
-claude plugin marketplace update              # refresh the catalog
-claude plugin update sdlc@anniekohut-tools    # update the plugin
-```
+| Host | Update | Then |
+|---|---|---|
+| Claude Code | `claude plugin marketplace update`, then `claude plugin update sdlc@anniekohut-tools` (or `/plugin`, Installed or Marketplaces tab) | `/reload-plugins` or restart, then `/sdlc:doctor` |
+| Codex | `codex plugin marketplace upgrade anniekohut-tools` (from a local checkout: `git pull` first) | Start a fresh Codex session, then `$sdlc:doctor` |
+| opencode 2.x | `opencode plugin update` (`opencode plugin check` reports new versions; a `#main` target updates itself) | Restart opencode, then `/sdlc-doctor` |
+| opencode 1.19 | `git -C ~/anniekohut-tools pull` in the checkout the `plugin` key points to | Restart opencode, then `/sdlc-doctor` |
 
-Or, inside Claude Code, run `/plugin` and use the Installed or Marketplaces tab. Then run `/reload-plugins` (or restart Claude Code) and `/sdlc:doctor`; the changelog says whether a config section must be redone.
+The changelog says whether a config section must be redone after the update.
 
-To update automatically: `/plugin`, Marketplaces tab, select `anniekohut-tools`, choose **Turn on auto-update**. For a marketplace added straight from GitHub, also use Check for updates or turn on Sync automatically in the plugin settings. A background update never interrupts a running session: when it has downloaded, Claude asks you to run `/reload-plugins`, otherwise it loads at the next start.
+To update automatically on Claude Code: `/plugin`, Marketplaces tab, select `anniekohut-tools`, choose **Turn on auto-update**. For a marketplace added straight from GitHub, also use Check for updates or turn on Sync automatically in the plugin settings. A background update never interrupts a running session: when it has downloaded, Claude asks you to run `/reload-plugins`, otherwise it loads at the next start.
 
-**A run in progress:** updating is fine at any time, but do not reload (and do not accept the reload prompt) in the session where a run is going on. Finish the run, or stop it at a gate, then reload or restart. A newer version converts the state of older runs when it opens them, and an older plugin cannot read them afterwards.
+**A run in progress:** updating is fine at any time, but do not reload or restart (and do not accept the reload prompt) in the session where a run is going on. Finish the run, or stop it at a gate, then reload or restart. A newer version converts the state of older runs when it opens them, and an older plugin cannot read them afterwards.
 
 ## Quick start
 

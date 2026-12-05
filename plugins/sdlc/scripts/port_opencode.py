@@ -59,6 +59,10 @@ OVERRIDES = {
         ("opencode plugin update sdlc@anniekohut-tools", "opencode plugin update"),
         ("claude plugin update sdlc@anniekohut-tools", "opencode plugin update"),
         ("opencode plugin check (refresh the catalog)", "opencode plugin check (report plugin updates)"),
+        ("| Update the plugin | opencode: `opencode plugin update`, then restart opencode. Codex: `codex plugin marketplace upgrade anniekohut-tools`, then a fresh session. opencode: `opencode plugin update`, then restart (see \"Updating the plugin\") |".replace("opencode: `opencode plugin update`, then restart opencode. Codex", "opencode: `opencode plugin update`, then restart opencode. Codex"),
+         "| Update the plugin | `opencode plugin update` (1.19: `git pull` the checkout), then restart opencode (see \"Updating the plugin\") |"),
+        ("After a plugin update (and restart opencode, a fresh Codex session or an opencode restart):",
+         "After a plugin update (and a restart of opencode):"),
     ],
     "init": [
         # after REPLACES ("Claude Code" -> "opencode"): the host question stays a three-way multi-select, and
@@ -113,12 +117,24 @@ This is opencode. Commands are written `/sdlc-<name>`, for example `/sdlc-run AB
 """
 
 
+UPDATE_HOSTS_RE = re.compile(r"<!-- update-hosts -->.*?<!-- /update-hosts -->\n?", re.S)
+OPENCODE_UPDATE = """| I want to | Do |
+|---|---|
+| Update by hand (opencode 2.x) | `opencode plugin check` (report new versions), then `opencode plugin update`. A `#main` target updates itself |
+| Update by hand (opencode 1.19) | `git -C ~/anniekohut-tools pull` in the checkout the `plugin` key points to |
+| Apply the update | Restart opencode, then `/sdlc-doctor` |
+| Update automatically | Not available for a pinned version; run the command again |
+"""
+
+
 def port_body(body, name):
-    text = HOST_NAMES_RE.sub(lambda _m: "\x00HOSTNAMES\x00\n", body)
+    text = UPDATE_HOSTS_RE.sub(lambda _m: "\x00UPDATE\x00\n", body)
+    text = HOST_NAMES_RE.sub(lambda _m: "\x00HOSTNAMES\x00\n", text)
     for old, new in REPLACES:
         text = text.replace(old, new)
     for old, new in OVERRIDES.get(name, []):
         text = text.replace(old, new)
+    text = text.replace("\x00UPDATE\x00", OPENCODE_UPDATE.rstrip("\n"))
     text = text.replace("\x00HOSTNAMES\x00", OPENCODE_HOST_NAMES.rstrip("\n"))  # after the replacements: it names /sdlc:<name> on purpose
     return PORT_NOTE + text.strip() + "\n"
 

@@ -38,7 +38,7 @@ Print the chosen text as it is written here (tables stay tables), with the comma
 | See where a run stands | `/sdlc:status` |
 | Continue an interrupted run | `/sdlc:run --resume` |
 | Read the full reference | `/sdlc:help --verbose` |
-| Update the plugin | `claude plugin update sdlc@anniekohut-tools`, then `/reload-plugins` (see "Updating the plugin") |
+| Update the plugin | Claude: `claude plugin update sdlc@anniekohut-tools`, then `/reload-plugins`. Codex: `codex plugin marketplace upgrade anniekohut-tools`, then a fresh session. opencode: `opencode plugin update`, then restart (see "Updating the plugin") |
 
 ## Commands
 
@@ -109,8 +109,8 @@ The reference is written with Claude Code names. Everything printed, in any sect
 | Host | A command is written | Example | Also different |
 |---|---|---|---|
 | Claude Code | `/sdlc:<name>` | `/sdlc:run ABC-123 --to plan` | as written |
-| Codex | `$sdlc:<name>` (pick it from the skill list or mention it with `$`) | `$sdlc:run ABC-123 --to plan` | Replace every `/sdlc:` with `$sdlc:`; the arguments stay the same. Instructions live in `AGENTS.md`, not `CLAUDE.md`. Update with `codex plugin marketplace upgrade anniekohut-tools`, then start a fresh Codex session instead of `/reload-plugins`. Guard hooks and `SDLC_GUARD=off` work as described only where Codex runs the hooks. |
-| opencode | `/sdlc-<name>` (also found as `/sdlc:<name>`) | `/sdlc-run ABC-123 --to plan` | Instructions live in `AGENTS.md`. Update with `opencode plugin update`, then restart opencode. |
+| Codex | `$sdlc:<name>` (pick it from the skill list or mention it with `$`) | `$sdlc:run ABC-123 --to plan` | Replace every `/sdlc:` with `$sdlc:`; the arguments stay the same. Instructions live in `AGENTS.md`, not `CLAUDE.md`. Update as the Codex row of "Updating the plugin" says. Guard hooks and `SDLC_GUARD=off` work as described only where Codex runs the hooks. |
+| opencode | `/sdlc-<name>` (also found as `/sdlc:<name>`) | `/sdlc-run ABC-123 --to plan` | Instructions live in `AGENTS.md`. Update as the opencode rows of "Updating the plugin" say. |
 
 <!-- /host-names -->
 
@@ -163,18 +163,20 @@ What a range needs:
 
 ## Updating the plugin
 
-A third-party marketplace like `anniekohut-tools` does not auto-update by default. A new version reaches you only when the plugin's `version` changes.
+A third-party marketplace like `anniekohut-tools` does not auto-update by default. A new version reaches you only when the plugin's `version` changes. Show the row of the host this session runs under (all rows when asked for the full reference).
 
-| I want to | Do |
-|---|---|
-| Update by hand, in a terminal | `claude plugin marketplace update` (refresh the catalog), then `claude plugin update sdlc@anniekohut-tools` |
-| Update by hand, inside Claude Code | `/plugin`, then the Installed or Marketplaces tab |
-| Apply the update in the open session | `/reload-plugins` (or restart Claude Code), then `/sdlc:doctor` |
-| Update automatically | `/plugin`, Marketplaces tab, select the marketplace, choose **Turn on auto-update**. A marketplace added straight from GitHub also needs Check for updates, or Sync automatically in the plugin settings |
+<!-- update-hosts -->
+| Host | Update by hand | Apply it | Automatic |
+|---|---|---|---|
+| Claude Code | `claude plugin marketplace update` (refresh the catalog), then `claude plugin update sdlc@anniekohut-tools`; or `/plugin`, Installed or Marketplaces tab | `/reload-plugins` (or restart Claude Code), then `/sdlc:doctor` | `/plugin`, Marketplaces tab, select the marketplace, **Turn on auto-update**. A marketplace added straight from GitHub also needs Check for updates, or Sync automatically in the plugin settings |
+| Codex | `codex plugin marketplace upgrade anniekohut-tools` (from a local checkout: `git pull`, then the same command) | Start a fresh Codex session, then `$sdlc:doctor` | None; run the command again |
+| opencode 2.x | `opencode plugin update` (a `#main` target updates itself; `opencode plugin check` reports new versions) | Restart opencode, then `/sdlc-doctor` | None for a pinned version |
+| opencode 1.19 | `git -C ~/anniekohut-tools pull` (the checkout the `plugin` key points to) | Restart opencode, then `/sdlc-doctor` | None; pull again |
+<!-- /update-hosts -->
 
-A background update never interrupts a running session. When it has downloaded, Claude asks you to run `/reload-plugins`; otherwise it loads at the next start.
+On Claude Code a background update never interrupts a running session. When it has downloaded, Claude asks you to run `/reload-plugins`; otherwise it loads at the next start.
 
-**A run in progress:** updating is fine at any time, but do not reload in the session where a run is going on, and do not accept the reload prompt there. Reloading swaps the skills and scripts under the run, and a newer version converts the state of older runs (`state_version`), which an older plugin can no longer read. Finish the run, or stop it at a gate, then reload or restart. After the reload see "After a plugin update" below.
+**A run in progress:** updating is fine at any time, but do not reload or restart in the session where a run is going on, and do not accept the reload prompt there. Reloading swaps the skills and scripts under the run, and a newer version converts the state of older runs (`state_version`), which an older plugin can no longer read. Finish the run, or stop it at a gate, then reload or restart. After the reload see "After a plugin update" below.
 
 ## Changing the configuration later
 
@@ -194,7 +196,7 @@ A background update never interrupts a running session. When it has downloaded, 
 | Gate mode, guard hooks, models | `/sdlc:init --section autonomy` | gate mode, gate guard, docs write guard, models |
 | Start over | `/sdlc:init --force` | everything, with a diff first |
 
-After a plugin update (and `/reload-plugins`):
+After a plugin update (and `/reload-plugins`, a fresh Codex session or an opencode restart):
 1. `/sdlc:doctor` shows what the new version expects: unknown or missing settings, an older config schema, tools that are now needed.
 2. Run `/sdlc:init --section <name>` for each part the update added questions to (the changelog in `plugins/sdlc/CHANGELOG.md` says which). A setting you never answered falls back to its default until you do, for example the plans folder is tracked in git unless `docs.local.plans_in_git` says otherwise.
 3. Run `/sdlc:doctor` again.

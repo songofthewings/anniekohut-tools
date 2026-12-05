@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Update commands for every host
+- The root and plugin READMEs and `/sdlc:help --update` have an update table per host: Claude Code (`claude plugin update`, `/reload-plugins`), Codex (`codex plugin marketplace upgrade anniekohut-tools`, fresh session), opencode 2.x (`opencode plugin update`, restart) and opencode 1.19 (`git pull` the checkout, restart). Help shows the row of the host the session runs under; the opencode port has its own version of the table (`port_opencode.py`).
+
 ### `hosts` replaces `host`
 - `.sdlc/config.yaml` has `hosts`, a list of one to three of `claude`, `codex`, `opencode`, instead of the single `host`. `/sdlc:init` asks with checkmarks (one to three, the session's own host preselected). The old `host` (including `both`, which means claude, codex and opencode) still loads; `/sdlc:doctor` warns and `/sdlc:init --section identity` rewrites it. Setting both keys is an error.
 - `AGENTS.md` is shared by Codex and opencode and gets one managed block (Codex command style when both are ticked); `CLAUDE.md` is written when `claude` is ticked. The Claude `models` defaults are proposed only when `claude` is ticked. `doctor` checks the CLI of every ticked host; `adopt` and the audit read the instruction files of all of them.
@@ -16,7 +19,7 @@
 - When no copy exists for the running host, `invoke.fallback` tells `run`, `implement` and `review` to spawn a generic subagent with the source file's body and to log it. Tests: `test_hostvisibility.py`, `test_hostsync.py`, `test_hostsync_cli.py`, `test_multihost_smoke.py`.
 
 ### Codex (tested on codex-cli 0.173.0)
-- Checked in a live session: the skills appear and take arguments, bundled scripts are found when the working directory is another repository, a free-text run reaches gate G1, and the run resumes from a fresh session. Not tested yet: resuming a Claude run in Codex, the guard hooks, the shipping paths.
+- Checked in a live session: the skills appear and take arguments, bundled scripts are found when the working directory is another repository, a free-text run reaches gate G1, and the run resumes from a fresh session. The commit, push, deploy and PR paths were tested too. Not tested yet: resuming a Claude run in Codex and the guard hooks.
 
 ### Codex guards (partial)
 - The docs write guard reads Codex's `apply_patch` payload (`*** Add/Update/Delete File:` and `*** Move to:`, so both ends of a move are checked) and `hooks/hooks.json` matches `apply_patch`. The Confluence guard accepts the create tool's nested `parent.parentContentId`. Whether Codex runs the hooks and honours a refusal is not verified yet (plan 001, step 4).
