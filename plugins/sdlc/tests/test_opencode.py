@@ -19,7 +19,6 @@ import port_opencode  # noqa: E402
 import roster  # noqa: E402
 import sdlclib  # noqa: E402
 
-ENTRY_COMMANDS = ("run", "init", "status", "help", "doctor", "adopt")
 AGENT_MD = ("---\nname: helper\ndescription: Helps with things.\n---\nDo help.\n")
 SKILL_MD = ("---\nname: thing\ndescription: Does a thing.\n---\nDo the thing.\n")
 
@@ -86,9 +85,13 @@ class PortTests(unittest.TestCase):
                 self.assertNotIn(forbidden, text, "%s still contains %s" % (name, forbidden))
             self.assertEqual(text.split("\n")[1], "name: %s" % name, "%s: name must match the folder" % name)
 
-    def test_entry_commands_exist(self):
-        for name in ENTRY_COMMANDS:
-            self.assertTrue(os.path.isfile(os.path.join(ROOT, ".opencode-plugin", "skills", "sdlc-" + name, "SKILL.md")), name)
+    def test_every_skill_is_a_command(self):
+        # one command per ported skill: each Claude skill has an opencode skill folder that loadCommands() registers
+        claude = sorted(os.listdir(os.path.join(ROOT, "skills")))
+        ported = sorted(n[len("sdlc-"):] for n in os.listdir(os.path.join(ROOT, ".opencode-plugin", "skills")))
+        self.assertEqual(claude, ported)
+        with open(os.path.join(ROOT, ".opencode-plugin", "content.ts"), encoding="utf-8") as fh:
+            self.assertNotIn(".filter(", fh.read().split("export function loadCommands")[1])
 
 
 class SchemaTests(unittest.TestCase):

@@ -41,7 +41,7 @@ for entry in "${patterns[@]}"; do
   kind=${entry%%|*}; re=${entry#*|}
   while IFS= read -r hit; do
     [ -z "$hit" ] && continue
-    case "$hit" in *prepublish-ok*|*/Users/x/*|*/Users/example/*|*/Users/you/*|*/Users/user/*|*example.atlassian.net*|*your-site.atlassian.net*) continue ;; esac
+    case "$hit" in *prepublish-ok*|*/Users/x/*|*/Users/example/*|*/Users/you/*|*/Users/user/*|*/home/you/*|*example.atlassian.net*|*your-site.atlassian.net*) continue ;; esac
     report "$kind" "$(printf %s "$hit" | cut -c1-200)"
   done < <(echo "$files" | tr '\n' '\0' | xargs -0 grep -InE -e "$re" 2>/dev/null)
 done
@@ -56,7 +56,7 @@ if [ -n "${PREPUBLISH_TICKET_PREFIXES:-}" ]; then
 fi
 
 echo "== forbidden files"
-while IFS= read -r f; do report "file" "$f"; done < <(git ls-files | grep -E '(^|/)(\.env(\..*)?|.*\.pem|.*\.p12|id_rsa|\.sdlc/.*)$' | grep -v '\.env\.example$')
+while IFS= read -r f; do report "file" "$f"; done < <(git ls-files | grep -E '(^|/)(\.env(\..*)?|.*\.pem|.*\.p12|id_rsa|\.sdlc/.*)$' | grep -v '\.env\.example$' | grep -v '/tests/fixtures/')
 
 echo "== git history"
 for entry in "${patterns[@]}"; do

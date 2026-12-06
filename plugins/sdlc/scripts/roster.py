@@ -243,7 +243,7 @@ def discover(project, home=None, include_core=True):
             if not os.path.isdir(pdir):
                 continue
             pname = os.path.basename(pdir)
-            if pname in ("sdlc", "opencode-sdlc"):
+            if pname == "sdlc":
                 continue
             out += scan_opencode(os.path.join(pdir, ".opencode"), "plugin", plugin=pname)
             out += scan_dir(pdir, "plugin", plugin=pname)

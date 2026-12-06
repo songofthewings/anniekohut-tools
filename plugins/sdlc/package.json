@@ -1,6 +1,6 @@
 {
-  "name": "opencode-sdlc",
-  "version": "0.0.8",
+  "name": "@anniekohut/sdlc",
+  "version": "0.1.1",
   "description": "Gated, resumable SDLC flow (requirements to done report) with per-project configuration",
   "license": "MIT",
   "type": "module",
@@ -14,6 +14,10 @@
   },
   "exports": {
     ".": "./.opencode-plugin/index.ts"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   },
   "files": [
     ".opencode-plugin",

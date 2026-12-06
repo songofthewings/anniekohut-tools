@@ -15,6 +15,6 @@ scripts/prepublish-check.sh     # secrets, local paths, internal hosts, history
 - Nothing inside a plugin may refer to files outside its own directory (installs copy only the plugin folder).
 - Add or update tests next to the code (`plugins/<name>/tests/`).
 - Keep a private list of names to block in `.prepublish-denylist` (one regex per line; git-ignored). Mark a known false positive with `prepublish-ok` on the same line.
-- Publishing the opencode part to npm (`opencode-sdlc`): see `docs/sdlc/npm-publishing.md`.
+- Publishing the opencode part to npm (`@anniekohut/sdlc`): see `docs/sdlc/npm-publishing.md`.
 
 The pull request template has the checklist.

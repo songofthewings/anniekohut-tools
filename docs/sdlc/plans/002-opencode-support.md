@@ -38,7 +38,7 @@ A branch-tracking target (`#main`) updates itself when OpenCode checks for updat
 
 ## Usage differences from Claude Code
 
-- Commands replace the `/sdlc:*` skills: the plugin registers `sdlc-run`, `sdlc-init`, `sdlc-status`, `sdlc-help`, `sdlc-doctor` and `sdlc-adopt` as opencode commands, and the step skills (`sdlc:analyze`, `sdlc:plan`, ...) as opencode skills invoked through the `skill` tool. The flat `sdlc-` prefix keeps the grouping visible and avoids collisions with built-in commands such as opencode's `/init`.
+- Commands replace the `/sdlc:*` skills: the plugin registers every skill as an opencode command (`sdlc-run`, `sdlc-init`, `sdlc-status`, `sdlc-help`, `sdlc-doctor`, `sdlc-adopt` and one per step: `sdlc-analyze`, `sdlc-plan`, `sdlc-verify`, ...) and also as an opencode skill the agent can invoke through the `skill` tool. The flat `sdlc-` prefix keeps the grouping visible and avoids collisions with built-in commands such as opencode's `/init`.
 - Gates ask through the `question` tool (the `AskUserQuestion` equivalent); subagents are spawned through the `task` tool with the registered agent names.
 - The guard hooks are enforced by the plugin's `execute.before` hooks, not by `hooks/hooks.json`; `SDLC_GUARD=off` in the environment before starting opencode still switches them off for a session.
 - Project instructions go to a managed block in `AGENTS.md` (opencode reads `AGENTS.md`, not `CLAUDE.md`), and the permission allowlist snippet for build and test commands goes into `opencode.json` `permission` instead of `.claude/settings.json`.

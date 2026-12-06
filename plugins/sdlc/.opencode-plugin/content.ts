@@ -9,16 +9,6 @@ import { fileURLToPath } from "node:url"
 /** The plugin's own directory (the one that holds scripts/, agents/, .opencode-plugin/). */
 export const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 
-/** Entry skills that are also registered as commands (sdlc-run, sdlc-init, ...). */
-export const ENTRY_COMMANDS = new Set([
-  "sdlc-run",
-  "sdlc-init",
-  "sdlc-status",
-  "sdlc-help",
-  "sdlc-doctor",
-  "sdlc-adopt",
-])
-
 export interface AgentDef {
   id: string
   description: string
@@ -91,9 +81,8 @@ export function loadSkills(): SkillDef[] {
   return out
 }
 
-/** Commands from the ported entry skills. $ARGUMENTS in the template is filled in at execution. */
+/** One command per ported skill (sdlc-run, sdlc-init, sdlc-verify, ...), so every step can run alone. $ARGUMENTS in the template is filled in at execution. */
 export function loadCommands(): CommandDef[] {
   return loadSkills()
-    .filter((s) => ENTRY_COMMANDS.has(s.name))
     .map((s) => ({ name: s.name, description: s.description, template: s.content }))
 }

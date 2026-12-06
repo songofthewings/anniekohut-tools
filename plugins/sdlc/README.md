@@ -1,21 +1,21 @@
 # sdlc
 
-A gated, resumable SDLC flow for Claude Code, from requirement to done report, configured per project through a small `.sdlc/config.yaml`.
+A lightweight plugin for Claude Code, Codex and opencode that runs a gated, resumable SDLC flow, from requirement to done report. No services and no dependencies (bash and the Python standard library): install it once, and each project keeps only a small `.sdlc/config.yaml`, a few templates and a short managed block in its instruction file (`CLAUDE.md` or `AGENTS.md`). Every irreversible or outward-facing action (commit, push, deploy, PR, ticket creation) goes through an explicit gate.
 
-Install the plugin once; each project keeps only its config, templates and a short managed block in `CLAUDE.md`. Every irreversible or outward-facing action (commit, push, deploy, PR, ticket creation) goes through an explicit gate.
+**Status: beta (initial version), work in progress.** Fixes and new features land often: update every few days, then run `/sdlc:doctor`, which tells you whether the changelog asks you to redo a config section ([`CHANGELOG.md`](CHANGELOG.md)). Not verified yet: the Codex and opencode guard hooks in a live session, and resuming a Claude run in Codex. Codex was tested on codex-cli 0.173.0.
 
-**Status: beta (initial version).** Works in Claude Code, Codex and opencode: set `hosts` in the config to any of them (see [Install](#install) for each). Codex was tested on codex-cli 0.173.0 (skills with arguments, scripts found from another repository, a run to gate G1, resume from a fresh session, the commit, push, deploy and PR paths); the Codex guard hooks and resuming a Claude run in Codex are not verified yet, and the opencode guards are not verified in a live session either. The project's own agents and skills are found for every configured host, and `/sdlc:adopt --sync-hosts` generates the missing native copies. `/sdlc:help` prints the command names of the host you run in (`/sdlc:run`, `$sdlc:run`, `/sdlc-run`).
-
-**Work in progress: update often.** Fixes and new features land frequently. About once every few days, update the plugin and reload it (see [Update](#update)), then run `/sdlc:doctor` to see whether the changelog asks you to redo a config section. See `CHANGELOG.md` for what changed.
+- [Install](#install) · [Update](#update) · [Commands by host](#commands-by-host) · [Quick start](#quick-start) · [Steps and skills](#steps-and-skills) · [More](#more)
 
 ## Install
+
+### Claude Code
 
 ```
 claude plugin marketplace add songofthewings/anniekohut-tools --scope user
 claude plugin install sdlc@anniekohut-tools --scope user
 ```
 
-Or, from a marketplace added elsewhere: `/plugin install sdlc --marketplace songofthewings/anniekohut-tools`.
+Or from a marketplace added elsewhere: `/plugin install sdlc --marketplace songofthewings/anniekohut-tools`. To try a local checkout without installing: `claude --plugin-dir <path_to_base_dir>/plugins/sdlc`.
 
 ### Codex
 
@@ -24,11 +24,9 @@ codex plugin marketplace add songofthewings/anniekohut-tools
 codex plugin add sdlc@anniekohut-tools
 ```
 
-From a local checkout, run these from the root of the repository instead of the first line: `codex plugin marketplace add .`. Check the install with `codex plugin list --marketplace anniekohut-tools --json`, then open a fresh Codex session in your project. `codex plugin marketplace upgrade anniekohut-tools` refreshes a GitHub marketplace snapshot.
+From a local checkout, run `codex plugin marketplace add .` from the repository root instead of the first line. Check with `codex plugin list --marketplace anniekohut-tools --json`, then open a fresh Codex session in your project. Choose `codex` in `hosts` when `$sdlc:init` asks (instructions go to `AGENTS.md`).
 
-In Codex pick a skill from the picker or mention it with `$`: `$sdlc:help` replaces `/sdlc:help`, and `$sdlc:run ABC-123 --to plan` takes the same arguments as the Claude command. Choose `codex` in `hosts` when `$sdlc:init` asks (instructions go to `AGENTS.md`). Tested on codex-cli 0.173.0: a run to gate G1, resume from a fresh session, and the commit, push, deploy and PR paths; the guard hooks are not verified yet (see Status above). `SDLC_GUARD=off` switches the guards off.
-
-### opencode
+### OpenCode
 
 **opencode 2.\***
 
@@ -36,9 +34,9 @@ In Codex pick a skill from the picker or mention it with `$`: `$sdlc:help` repla
 opencode plugin add 'github:songofthewings/anniekohut-tools#main::path:plugins/sdlc'
 ```
 
-From a local checkout, add `"./plugins/sdlc"` to `plugins` in `opencode.json`. `opencode plugin update` updates it (a branch target such as `#main` updates itself).
+From a local checkout, add `"./plugins/sdlc"` to `plugins` in `opencode.json`.
 
-**opencode 1.19.\*** (the old `opencode-ai` npm line): there is no `opencode plugin add`. Clone the repository once and point the `plugin` key (singular) at the entrypoint — in the project's `opencode.json`, or `~/.config/opencode/opencode.json` for all projects:
+**opencode 1.19.\*** (the old `opencode-ai` npm line) has no `opencode plugin add`. Clone the repository once and point the `plugin` key (singular) at the entrypoint, in the project's `opencode.json` or in `~/.config/opencode/opencode.json` for all projects:
 
 ```bash
 git clone https://github.com/songofthewings/anniekohut-tools.git ~/anniekohut-tools
@@ -48,13 +46,13 @@ git clone https://github.com/songofthewings/anniekohut-tools.git ~/anniekohut-to
 { "plugin": ["file:///home/you/anniekohut-tools/plugins/sdlc/.opencode-plugin/index.ts"] }
 ```
 
-Replace `/home/you` with your home directory (the path must be absolute). For a checkout inside the project, `"./plugins/sdlc/.opencode-plugin/index.ts"` works too. Update by pulling (`git -C ~/anniekohut-tools pull`) and restarting opencode. The 2.x `plugins` key is ignored by 1.19.
+Replace `/home/you` with your home directory (the path must be absolute); for a checkout inside the project, `"./plugins/sdlc/.opencode-plugin/index.ts"` works too. The 2.x `plugins` key is ignored by 1.19. Choose `opencode` in `hosts` when `/sdlc-init` asks (instructions go to `AGENTS.md`).
 
-The commands are `/sdlc-run`, `/sdlc-init`, `/sdlc-status`, `/sdlc-help`, `/sdlc-doctor` and `/sdlc-adopt`; instructions go to `AGENTS.md` (`opencode` in `hosts` in the config). The gate and docs-write guards have not yet been verified in a live opencode session (either version); `SDLC_GUARD=off` switches them off.
+`SDLC_GUARD=off` switches the guard hooks off for a session on any host.
 
 ## Update
 
-Plugins from a third-party marketplace such as this one do not update on their own unless you turn auto-update on (Claude Code only). Users only get a new version when the plugin's `version` in `plugin.json` changes.
+Plugins from a third-party marketplace do not update on their own unless you turn auto-update on (Claude Code only). Users only get a new version when the plugin's `version` in `plugin.json` changes.
 
 | Host | Update | Then |
 |---|---|---|
@@ -63,48 +61,119 @@ Plugins from a third-party marketplace such as this one do not update on their o
 | opencode 2.x | `opencode plugin update` (`opencode plugin check` reports new versions; a `#main` target updates itself) | Restart opencode, then `/sdlc-doctor` |
 | opencode 1.19 | `git -C ~/anniekohut-tools pull` in the checkout the `plugin` key points to | Restart opencode, then `/sdlc-doctor` |
 
-The changelog says whether a config section must be redone after the update.
-
 To update automatically on Claude Code: `/plugin`, Marketplaces tab, select `anniekohut-tools`, choose **Turn on auto-update**. For a marketplace added straight from GitHub, also use Check for updates or turn on Sync automatically in the plugin settings. A background update never interrupts a running session: when it has downloaded, Claude asks you to run `/reload-plugins`, otherwise it loads at the next start.
 
 **A run in progress:** updating is fine at any time, but do not reload or restart (and do not accept the reload prompt) in the session where a run is going on. Finish the run, or stop it at a gate, then reload or restart. A newer version converts the state of older runs when it opens them, and an older plugin cannot read them afterwards.
 
+## Commands by host
+
+The same commands, written the way each host expects. `/sdlc:help` prints the names of the host you run in.
+
+| | Claude Code | Codex | opencode |
+|---|---|---|---|
+| Run the flow | `/sdlc:run ABC-123` | `$sdlc:run ABC-123` | `/sdlc-run ABC-123` (`/sdlc:run` is found too) |
+| One step | `/sdlc:verify` | `$sdlc:verify` | `/sdlc-verify` |
+| How they are called | slash commands | skills, picked from the picker or mentioned with `$` | slash commands, one per skill (`/sdlc-run`, `/sdlc-init`, `/sdlc-analyze`, ...) |
+| Arguments | `--resume`, `--from`, `--to`, `--skip` | the same | the same |
+| Instruction file | `CLAUDE.md` | `AGENTS.md` | `AGENTS.md` |
+| Guard hooks | verified | not verified yet | not verified yet |
+
+The examples below use Claude Code names.
+
 ## Quick start
 
+In the project you want to work on:
+
 ```
-/sdlc:init                      # once per project (at the end it offers /sdlc:doctor --deep)
-/sdlc:doctor                    # checks config and tools (add --deep for the Claude-usage analysis)
-/sdlc:run ABC-123               # or: /sdlc:run "add retry to the importer"
-/sdlc:run --resume              # continue an interrupted run
-/sdlc:adopt                     # already have a long CLAUDE.md and your own agents? start here
-/sdlc:help                      # short list (/sdlc:help --verbose for everything, /sdlc:help review for one command, /sdlc:help --update for one section)
+cd my-project
+claude
 ```
 
-## Available now
+Then, inside Claude Code:
 
-- Core agents: `requirements-analyst`, `researcher`, `implementer`, `test-writer`, `doc-writer` (documentation tasks, inside `docs.write`), `reviewer`, `review-verifier`, `autotest-analyst`.
-- `/sdlc:init`: interview wizard that detects languages, build tool, ticket prefixes and commit style, then writes `.sdlc/config.yaml` after showing a diff. Sections: identity, tracker, docs, build, deploy, conventions, review, autotests, extensions, autonomy; `--section` redoes one.
-- Your own agents and skills: found in `.claude/`, `~/.claude/` and installed plugins at the start of every run, attached to files with path triggers (`extensions.triggers`) and to steps with hooks (`extensions.step_hooks`, an agent, a skill or `run:<command>`). A matching trigger always beats a core agent.
-- Guard hooks, on by default after init and active only during a run: the gate guard blocks `git commit`, `git push`, `gh pr create` and `gh workflow run` until the matching gate is recorded; the docs write guard blocks documentation files outside `docs.write` and Confluence writes outside the configured subtree. `SDLC_GUARD=off` switches them off for a session. See `docs/guidelines/gates.md`.
-- `/sdlc:adopt`: for a project with a long `CLAUDE.md` and its own agents. Proposes what moves into the config, which agents overlap the core ones and which specialists to attach, and a slimmer `CLAUDE.md`. Writes only `.sdlc/adopt/` until you approve each change, and never deletes anything.
-- `/sdlc:run <ticket|text>`: drives the whole flow: requirements, requirements challenge (asks you to decide what the acceptance criteria leave open, never assumes), research, complexity, plan (gate G1), implementation by size, build and test with up to 3 automatic fix attempts, code review with an adversarial pass (G2), commit (G3), deploy (G4), pull request (G5), autotest guide (G6) and a done report. `--resume` continues an interrupted run. Commit, deploy and PR only happen after their gate.
-- `/sdlc:status`, and each step alone: `/sdlc:analyze`, `/sdlc:challenge`, `/sdlc:research`, `/sdlc:assess`, `/sdlc:plan`, `/sdlc:implement`, `/sdlc:verify`, `/sdlc:review`, `/sdlc:commit`, `/sdlc:deploy`, `/sdlc:pr`, `/sdlc:autotest-guide`, `/sdlc:report`. `/sdlc:help` lists everything with examples.
-- `/sdlc:doctor`: (`--deep` for the full Claude-usage analysis; `/sdlc:init` offers it at the end and waits for your answer) checks the tools the configured flow needs (python3, git, gh with login and write access, build, test and lint programs, language runtimes, review tools, the Atlassian connector for Jira and Confluence) and validates the config against `schema/config.schema.json`. It also audits how the project uses Claude: a quick check on every run (CLAUDE.md exists and is not over 200 lines, no duplicate agent or skill names), and with `/sdlc:doctor --deep` the full analysis: project complexity, CLAUDE.md and agents compared with the code (missing paths and commands, changes since they were last updated), duplicate and overlapping agents with a recommended action, which areas (frontend, database, infra, security, API) have no agent, proposals for new agents and skills, and whether the Confluence pages are still current.
+```
+/sdlc:init                      # once per project; writes .sdlc/config.yaml (offers /sdlc:doctor --deep at the end)
+/sdlc:doctor                    # checks the config and the tools it needs
+/sdlc:run ABC-123               # a ticket key, or free text:
+/sdlc:run "add retry to the importer"
+```
 
-## Known limits
+The flow stops at gates (plan approval, review triage, commit, deploy, pull request) and waits for your decision. Nothing is committed, pushed, deployed or opened without one.
 
-- The guard hooks are protection against accidents, not a security boundary: they read the text of a call and do not follow scripts or aliases, and they act only during an active run. Details in `docs/guidelines/gates.md`.
-- Custom agents and skills are found by looking in `.claude/`, `~/.claude/` and installed plugins; discovery of installed plugins depends on the plugin registry layout and has not been checked against every Claude Code version.
-- `/sdlc:adopt` sorts `CLAUDE.md` sections by keywords. Treat its proposal as a starting point and read the table before approving anything.
-- Codex (`codex` in `hosts`) works partially: the project's own agents are discovered (`.codex/agents`, `.agents/skills`) and synced from `source_host` (see below); the guard hooks are Claude Code only for Codex.
-- For opencode the guards run through the plugin's tool hooks; whether a thrown hook error blocks the call cleanly in every opencode version is still being verified.
+**Run one step only.** Use the step's own command, or `--from` and `--to` with the same alias:
 
-Scripts use bash and the Python standard library only.
+```
+/sdlc:verify                                         # build, test and lint the current working tree
+/sdlc:run "add retry to the importer" --from verify --to verify
+```
 
-Plan: `docs/sdlc/plans/000-framework-implementation-plan.md` in the marketplace repo. Test locally with `claude --plugin-dir <path_to_base_dir>/plugins/sdlc`.
+Run a range of steps, or drop skippable ones (aliases are listed under [Steps and skills](#steps-and-skills); a number also works but is a position that shifts when steps change):
 
-Author: Anna Kohut, [anniekohut.com](https://anniekohut.com). MIT licence.
+```
+/sdlc:run "add retry to the importer" --from verify --to commit
+/sdlc:run ABC-123 --to plan                          # stop at the plan gate
+/sdlc:run "add retry" --skip research,challenge
+```
 
-## Several hosts: your own agents and skills
+Resume an interrupted run:
 
-With more than one host in `hosts`, set `source_host` (the host whose `.claude/agents`, `.opencode/agents` or `.codex/agents` you maintain by hand). `/sdlc:adopt --sync-hosts` shows which agents and skills the other hosts cannot see and, after you approve, writes native copies marked `generated-by: sdlc-sync` (commit them). Hand-written files are never overwritten. `/sdlc:doctor` warns about invisible, stale and hand-edited copies; CI can run `python3 -I plugins/sdlc/scripts/hostsync.py --check`. Until a copy exists, the run falls back to a generic subagent that gets the source agent's body as its instructions, and says so in the run log. Design: `docs/sdlc/plans/003-multi-host-agents.md`.
+```
+/sdlc:status                    # where is it?
+/sdlc:run --resume              # continue at the same gate
+```
+
+Already have a long `CLAUDE.md` and your own agents? Start with `/sdlc:adopt`.
+
+## Steps and skills
+
+`/sdlc:run` runs these steps in order. Each is also a skill you can call alone. Gates (G1 to G6) are where the flow stops for your decision.
+
+| Step (alias) | Skill | What it does |
+|---|---|---|
+| analyze | `/sdlc:analyze` | Turns the ticket or request into `requirements.md`: problem, numbered requirements, out of scope, open questions, acceptance criteria. |
+| challenge | `/sdlc:challenge` | Finds what the acceptance criteria leave undecided and asks you to decide each point, never assuming. Skippable. |
+| research | `/sdlc:research` | Gathers project docs, Confluence pages, the Jira epic and linked tickets, and the relevant code into `research.md`. Read-only. Skippable. |
+| assess | `/sdlc:assess` | Scores complexity and assigns size S, M, L or XL, which decides how implementation is delegated. |
+| plan | `/sdlc:plan` | Offers 2 to 5 implementation options, then writes `plan.md` for the one you choose. **Gate G1**: approve, adjust or stop. |
+| (branch) | `/sdlc:branch` | Creates or picks the branch before any code changes. |
+| implement | `/sdlc:implement` | Implements the plan and writes unit tests: S in the session, M with subagents, L as parallel slices in worktrees; XL is not implemented, split it. |
+| verify | `/sdlc:verify` | Runs the configured build, tests and lint; fixes and retries up to 3 times, never weakening tests. |
+| review | `/sdlc:review` | Reviews the diff with parallel lenses (correctness, security, style, tests) and an adversarial check of each finding. **Gate G2**; `--triage` walks the findings. |
+| commit | `/sdlc:commit` | Prepares the exact files and message from your template. **Gate G3**; never stages unrelated changes, never pushes. |
+| deploy-decision, deploy | `/sdlc:deploy` | Prepares the deploy decision (**G4**), then triggers and watches the workflow. Skipped when there is no provider. |
+| pr | `/sdlc:pr` | Drafts the pull request and opens or updates it. **Gate G5**. |
+| autotest-guide | `/sdlc:autotest-guide` | Writes a guide for the person who writes the automated tests; the framework never writes them. **Gate G6**. |
+| report | `/sdlc:report` | Writes `report.md`: steps, gates, branch, commits, PR link, and the open items left for a person. |
+
+Other commands:
+
+| Command | What it does |
+|---|---|
+| `/sdlc:run <ticket\|text>` | Drives the whole flow above; `--resume` continues an interrupted run. |
+| `/sdlc:init` | Interview wizard: detects languages, build tool, ticket prefixes and commit style, writes `.sdlc/config.yaml` after showing a diff. `--section` redoes one part. |
+| `/sdlc:doctor` | Checks the tools the flow needs and validates the config; audits how the project uses Claude. `--deep` adds the full analysis. |
+| `/sdlc:adopt` | For a project with a long `CLAUDE.md` and its own agents: proposes what moves into the config, which agents overlap, and a slimmer instruction file. Writes only `.sdlc/adopt/` until you approve; never deletes. `--sync-hosts` copies your agents to the other hosts. |
+| `/sdlc:status` | Shows where each run stands and the next action. |
+| `/sdlc:help` | Short list; `--verbose` for everything, `/sdlc:help review` for one command, `--update` and other flags for one section. |
+
+## More
+
+- **Core agents:** `requirements-analyst`, `researcher`, `implementer`, `test-writer`, `doc-writer` (documentation tasks, inside `docs.write`), `reviewer`, `review-verifier`, `autotest-analyst`.
+- **Your own agents and skills:** found in `.claude/`, `~/.claude/`, `.opencode/`, `.codex/` and installed plugins at the start of every run; attached to files with path triggers (`extensions.triggers`) and to steps with hooks (`extensions.step_hooks`: an agent, a skill or `run:<command>`). A matching trigger beats a core agent.
+- **Several hosts:** with more than one host in `hosts`, set `source_host` (the host whose agents you maintain by hand). `/sdlc:adopt --sync-hosts` shows what the other hosts cannot see and, after you approve, writes native copies marked `generated-by: sdlc-sync` (commit them). Hand-written files are never overwritten. `/sdlc:doctor` warns about invisible, stale and hand-edited copies; CI can run `python3 -I plugins/sdlc/scripts/hostsync.py --check`. Until a copy exists, the run falls back to a generic subagent and says so in the run log. Design: `docs/sdlc/plans/003-multi-host-agents.md`.
+- **Guard hooks:** on by default after init and active only during a run. The gate guard blocks `git commit`, `git push`, `gh pr create` and `gh workflow run` until the matching gate is recorded; the docs write guard blocks documentation files outside `docs.write` and Confluence writes outside the configured subtree. See `docs/guidelines/gates.md`.
+
+### Known limits
+
+- The guard hooks are protection against accidents, not a security boundary: they read the text of a call, do not follow scripts or aliases, and act only during an active run.
+- Codex and opencode: the guard hooks are not verified in a live session (whether a hook error blocks the call cleanly in every version is still being checked).
+- Discovery of installed plugins depends on the plugin registry layout and has not been checked against every Claude Code version.
+- `/sdlc:adopt` sorts instruction-file sections by keywords. Treat its proposal as a starting point and read the table before approving anything.
+
+## Author
+
+Anna Kohut · [anniekohut.com](https://anniekohut.com) · [GitHub](https://github.com/songofthewings)
+
+## License
+
+MIT, see [LICENSE](../../LICENSE).

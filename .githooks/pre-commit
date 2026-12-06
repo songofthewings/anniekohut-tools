@@ -20,8 +20,28 @@ fail_not_in_commit() {
   exit 1
 }
 
+# package.json (the npm manifest) carries the same version as .claude-plugin/plugin.json; plugin.json is the source.
+# Copies the version over and stages package.json. In a partial commit nothing is edited: it fails instead.
+sync_package_version() {
+  local name=$1 manifest="plugins/$1/.claude-plugin/plugin.json" pkg="plugins/$1/package.json"
+  [ -f "$manifest" ] && [ -f "$pkg" ] || return 0
+  python3 -I - "$manifest" "$pkg" <<'PY' || return 0
+import re, sys, json
+v = json.load(open(sys.argv[1], encoding="utf-8")).get("version")
+text = open(sys.argv[2], encoding="utf-8").read()
+m = re.search(r'"version"\s*:\s*"([^"]*)"', text)
+if not v or not m or m.group(1) == v:
+    sys.exit(1)
+open(sys.argv[2], "w", encoding="utf-8").write(text[:m.start()] + '"version": "%s"' % v + text[m.end():])
+PY
+  [ "$partial" = 1 ] && fail_not_in_commit "$pkg"
+  git add "$pkg"
+  echo "Version sync: $pkg set to the version of $manifest and staged." >&2
+}
+
 staged=$(git diff --cached --name-only)
 [ -z "$staged" ] && exit 0
+for dir in plugins/*/; do sync_package_version "$(basename "$dir")"; done
 remind=()
 for dir in plugins/*/; do
   name=$(basename "$dir")
@@ -73,6 +93,7 @@ PY
 ) || { echo "  could not read a x.y.z version; edit it by hand." >&2; exit 1; }
         git add "$manifest"
         version_staged "$manifest" || fail_not_in_commit "$manifest"
+        sync_package_version "$name"
         echo "  version is now $new and staged for this commit. Add a CHANGELOG line for it if you have not." >&2 ;;
       a) echo "  aborted." >&2; exit 1 ;;
       *) echo "  committing without a version bump." >&2 ;;

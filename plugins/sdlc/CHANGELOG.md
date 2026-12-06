@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### opencode: a command for every step
+- The opencode plugin registers every ported skill as a command, not only the six entry ones: `/sdlc-analyze`, `/sdlc-plan`, `/sdlc-verify`, `/sdlc-review`, `/sdlc-commit`, `/sdlc-pr` and so on run a single step alone, like `/sdlc:verify` in Claude Code. The `ENTRY_COMMANDS` filter is gone; `test_every_skill_is_a_command` checks that each Claude skill has a ported one.
+
+## 0.1.1
+
+### npm package
+- Published as `@anniekohut/sdlc` (scoped, public, with provenance) by `.github/workflows/publish.yml` on a `v*` tag. `.githooks/pre-commit` keeps `package.json`'s version equal to `plugin.json`'s.
+
 ### Update commands for every host
 - The root and plugin READMEs and `/sdlc:help --update` have an update table per host: Claude Code (`claude plugin update`, `/reload-plugins`), Codex (`codex plugin marketplace upgrade anniekohut-tools`, fresh session), opencode 2.x (`opencode plugin update`, restart) and opencode 1.19 (`git pull` the checkout, restart). Help shows the row of the host the session runs under; the opencode port has its own version of the table (`port_opencode.py`).
 
